@@ -7,33 +7,29 @@ public sealed class SystemMetricsSourceTests
     {
         await using var source = new SystemMetricsSource(TimeSpan.FromMinutes(1));
         var cpuChanges = new List<double?>();
-        var memoryChanges = new List<MemoryUsageChangedEventArgs>();
-        var diskChanges = new List<DiskActivityChangedEventArgs>();
+        var memoryChanges = new List<(long UsedBytes, long TotalBytes)>();
+        var diskChanges = new List<(double? ReadBytesPerSecond, double? WriteBytesPerSecond)>();
         source.CpuLoadChanged += (_, load) => cpuChanges.Add(load.Fraction);
-        source.MemoryUsageChanged += (_, usage) => memoryChanges.Add(usage);
-        source.DiskActivityChanged += (_, activity) => diskChanges.Add(activity);
+        source.MemoryUsageChanged += (_, usage) => memoryChanges.Add((usage.UsedBytes, usage.TotalBytes));
+        source.DiskActivityChanged += (_, activity) => diskChanges.Add((activity.ReadBytesPerSecond, activity.WriteBytesPerSecond));
 
-        var memory = new MemoryUsageChangedEventArgs(256, 1024);
-        var moreMemory = new MemoryUsageChangedEventArgs(512, 1024);
-        var noDisk = new DiskActivityChangedEventArgs(null, null);
-        var disk = new DiskActivityChangedEventArgs(0, 2048);
-        var quarter = new CpuLoadChangedEventArgs(0.25);
-        var half = new CpuLoadChangedEventArgs(0.5);
-        var unavailable = new CpuLoadChangedEventArgs(null);
-        source.UpdateReadings(unavailable, null, noDisk, null);
-        source.UpdateReadings(quarter, memory, noDisk, null);
-        source.UpdateReadings(new CpuLoadChangedEventArgs(0.25), new MemoryUsageChangedEventArgs(256, 1024), new DiskActivityChangedEventArgs(null, null), null);
-        source.UpdateReadings(half, memory, noDisk, null);
-        source.UpdateReadings(half, moreMemory, noDisk, null);
-        source.UpdateReadings(half, moreMemory, disk, null);
-        source.UpdateReadings(half, moreMemory, new DiskActivityChangedEventArgs(0, 2048), null);
-        source.UpdateReadings(unavailable, null, noDisk, null);
+        var memory = (256L, 1024L);
+        var moreMemory = (512L, 1024L);
+        (double?, double?) disk = (0, 2048);
+        source.UpdateReadings(null, null, default, null);
+        source.UpdateReadings(0.25, memory, default, null);
+        source.UpdateReadings(0.25, memory, default, null);
+        source.UpdateReadings(0.5, memory, default, null);
+        source.UpdateReadings(0.5, moreMemory, default, null);
+        source.UpdateReadings(0.5, moreMemory, disk, null);
+        source.UpdateReadings(0.5, moreMemory, disk, null);
+        source.UpdateReadings(null, null, default, null);
 
         Assert.Equal(new double?[] { 0.25, 0.5, null }, cpuChanges);
         Assert.Equal(new[] { memory, moreMemory }, memoryChanges);
-        Assert.Equal(new[] { disk, noDisk }, diskChanges);
+        Assert.Equal(new[] { disk, default }, diskChanges);
 
-        source.UpdateReadings(unavailable, moreMemory, noDisk, null);
+        source.UpdateReadings(null, moreMemory, default, null);
 
         Assert.Equal(new[] { memory, moreMemory, moreMemory }, memoryChanges);
     }
@@ -44,22 +40,21 @@ public sealed class SystemMetricsSourceTests
         await using var source = new SystemMetricsSource(TimeSpan.FromMinutes(1));
         var changes = new List<DiskSpaceChangedEventArgs>();
         source.DiskSpaceChanged += (_, space) => changes.Add(space);
-        var cpu = new CpuLoadChangedEventArgs(null);
-        var disk = new DiskActivityChangedEventArgs(null, null);
-        var initial = new DiskSpaceChangedEventArgs(1024, 512);
-        var freeChanged = new DiskSpaceChangedEventArgs(1024, 256);
-        var capacityChanged = new DiskSpaceChangedEventArgs(2048, 256);
+        var initial = (1024L, 512L);
+        var freeChanged = (1024L, 256L);
+        var capacityChanged = (2048L, 256L);
 
-        source.UpdateReadings(cpu, null, disk, null);
-        source.UpdateReadings(cpu, null, disk, initial);
-        source.UpdateReadings(cpu, null, disk, new DiskSpaceChangedEventArgs(1024, 512));
-        source.UpdateReadings(cpu, null, disk, freeChanged);
-        source.UpdateReadings(cpu, null, disk, capacityChanged);
-        source.UpdateReadings(cpu, null, disk, null);
-        source.UpdateReadings(cpu, null, disk, capacityChanged);
+        source.UpdateReadings(null, null, default, null);
+        source.UpdateReadings(null, null, default, initial);
+        source.UpdateReadings(null, null, default, initial);
+        source.UpdateReadings(null, null, default, freeChanged);
+        source.UpdateReadings(null, null, default, capacityChanged);
+        source.UpdateReadings(null, null, default, null);
+        source.UpdateReadings(null, null, default, capacityChanged);
 
-        Assert.Equal(new[] { initial, freeChanged, capacityChanged, capacityChanged }, changes);
-        Assert.Equal(1792, capacityChanged.UsedBytes);
+        Assert.Equal(new[] { initial, freeChanged, capacityChanged, capacityChanged },
+            changes.Select(change => (change.TotalBytes, change.FreeBytes)));
+        Assert.Equal(1792, changes[^1].UsedBytes);
     }
 
     [Fact]
@@ -100,10 +95,9 @@ public sealed class SystemMetricsSourceTests
         void ObserveCpu(object? sender, CpuLoadChangedEventArgs change) => count++;
 
         source.CpuLoadChanged += ObserveCpu;
-        var disk = new DiskActivityChangedEventArgs(null, null);
-        source.UpdateReadings(new CpuLoadChangedEventArgs(0.25), null, disk, null);
+        source.UpdateReadings(0.25, null, default, null);
         source.CpuLoadChanged -= ObserveCpu;
-        source.UpdateReadings(new CpuLoadChangedEventArgs(0.5), null, disk, null);
+        source.UpdateReadings(0.5, null, default, null);
 
         Assert.Equal(1, count);
     }

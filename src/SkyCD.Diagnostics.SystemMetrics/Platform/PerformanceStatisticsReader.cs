@@ -12,36 +12,31 @@ internal sealed class PerformanceStatisticsReader : IDisposable
 
     public void Dispose() => provider?.Dispose();
 
-    internal CpuLoadChangedEventArgs ReadCpuLoad()
-    {
-        var fraction = ToCpuLoad(provider?.System.CpuUtilizationPercent);
-        return new CpuLoadChangedEventArgs(fraction);
-    }
+    internal double? ReadCpuLoad() => ToCpuLoad(provider?.System.CpuUtilizationPercent);
 
-    internal DiskActivityChangedEventArgs ReadDiskActivity()
+    internal (double? ReadBytesPerSecond, double? WriteBytesPerSecond) ReadDiskActivity()
     {
         var counters = provider?.System;
-        return new DiskActivityChangedEventArgs(counters?.TotalDiskReadBytesPerSecond,
-            counters?.TotalDiskWriteBytesPerSecond);
+        return (counters?.TotalDiskReadBytesPerSecond, counters?.TotalDiskWriteBytesPerSecond);
     }
 
-    internal DiskSpaceChangedEventArgs? ReadDiskSpace()
+    internal (long TotalBytes, long FreeBytes)? ReadDiskSpace()
     {
         var counters = provider?.System;
         var total = ToBytes(counters?.TotalDiskSizeMegabytes);
         var free = ToBytes(counters?.TotalDiskFreeMegabytes);
         return total is > 0 && free is { } freeBytes && freeBytes <= total.Value
-            ? new DiskSpaceChangedEventArgs(total.Value, freeBytes)
+            ? (total.Value, freeBytes)
             : null;
     }
 
-    internal MemoryUsageChangedEventArgs? ReadMemoryUsage()
+    internal (long UsedBytes, long TotalBytes)? ReadMemoryUsage()
     {
         var counters = provider?.System;
         var total = ToBytes(counters?.MemoryTotalMegabytes);
         var used = ToBytes(counters?.MemoryUsedMegabytes);
         return total is > 0 && used is { } usedBytes && usedBytes <= total.Value
-            ? new MemoryUsageChangedEventArgs(usedBytes, total.Value)
+            ? (usedBytes, total.Value)
             : null;
     }
 

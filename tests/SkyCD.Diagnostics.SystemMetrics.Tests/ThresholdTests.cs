@@ -18,15 +18,14 @@ public sealed class ThresholdTests
         source.ThresholdCrossed += (_, change) => changes.Add(change);
 
         void SupplyReadings(double cpu, long memoryUsed, long diskUsed, double read, double write) =>
-            source.UpdateReadings(new CpuLoadChangedEventArgs(cpu), new MemoryUsageChangedEventArgs(memoryUsed, 1024),
-                new DiskActivityChangedEventArgs(read, write), new DiskSpaceChangedEventArgs(1024, 1024 - diskUsed));
+            source.UpdateReadings(cpu, (memoryUsed, 1024), (read, write), (1024, 1024 - diskUsed));
 
         SupplyReadings(0.5, 512, 512, 1000, 1000);
         Assert.Empty(changes);
 
         SupplyReadings(0.75, 768, 768, 1024, 2048);
         SupplyReadings(0.9, 900, 900, 2000, 3000);
-        source.UpdateReadings(new CpuLoadChangedEventArgs(null), null, new DiskActivityChangedEventArgs(null, null), null);
+        source.UpdateReadings(null, null, default, null);
 
         Assert.Equal(Enum.GetValues<SystemMetric>(), changes.Select(change => change.Metric));
         Assert.All(changes, change =>
@@ -53,7 +52,7 @@ public sealed class ThresholdTests
         var changes = new List<ThresholdCrossedEventArgs>();
         source.ThresholdCrossed += (_, change) => changes.Add(change);
 
-        source.UpdateReadings(new CpuLoadChangedEventArgs(0.75), null, new DiskActivityChangedEventArgs(null, null), null);
+        source.UpdateReadings(0.75, null, default, null);
 
         Assert.True(Assert.Single(changes).IsAtOrAbove);
     }

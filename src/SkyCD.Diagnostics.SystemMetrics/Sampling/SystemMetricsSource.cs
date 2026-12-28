@@ -10,10 +10,10 @@ public sealed class SystemMetricsSource : IAsyncDisposable
     private readonly PeriodicTimer timer;
     private readonly Task sampling;
     private readonly ThresholdMonitor? thresholdMonitor;
-    private CpuLoadChangedEventArgs? previousCpuLoad;
-    private MemoryUsageChangedEventArgs? previousMemoryUsage;
-    private DiskActivityChangedEventArgs? previousDiskActivity;
-    private DiskSpaceChangedEventArgs? previousDiskSpace;
+    private double? cpuLoad;
+    private (double? ReadBytesPerSecond, double? WriteBytesPerSecond) diskActivity;
+    private (long TotalBytes, long FreeBytes)? diskSpace;
+    private (long UsedBytes, long TotalBytes)? memoryUsage;
     private int disposed;
 
     /// <summary>Raised when CPU load changes. A null fraction indicates an unavailable reading.</summary>
@@ -30,6 +30,74 @@ public sealed class SystemMetricsSource : IAsyncDisposable
 
     /// <summary>Raised when a configured threshold is reached or a reading falls below it.</summary>
     public event EventHandler<ThresholdCrossedEventArgs>? ThresholdCrossed;
+
+    private double? CpuLoad
+    {
+        set
+        {
+            if (Nullable.Equals(cpuLoad, value))
+            {
+                return;
+            }
+
+            cpuLoad = value;
+            if (CpuLoadChanged is { } handlers)
+            {
+                Publish(handlers, new CpuLoadChangedEventArgs(value));
+            }
+        }
+    }
+
+    private (double? ReadBytesPerSecond, double? WriteBytesPerSecond) DiskActivity
+    {
+        set
+        {
+            if (diskActivity.Equals(value))
+            {
+                return;
+            }
+
+            diskActivity = value;
+            if (DiskActivityChanged is { } handlers)
+            {
+                Publish(handlers, new DiskActivityChangedEventArgs(value.ReadBytesPerSecond, value.WriteBytesPerSecond));
+            }
+        }
+    }
+
+    private (long TotalBytes, long FreeBytes)? DiskSpace
+    {
+        set
+        {
+            if (diskSpace == value)
+            {
+                return;
+            }
+
+            diskSpace = value;
+            if (value is { } space && DiskSpaceChanged is { } handlers)
+            {
+                Publish(handlers, new DiskSpaceChangedEventArgs(space.TotalBytes, space.FreeBytes));
+            }
+        }
+    }
+
+    private (long UsedBytes, long TotalBytes)? MemoryUsage
+    {
+        set
+        {
+            if (memoryUsage == value)
+            {
+                return;
+            }
+
+            memoryUsage = value;
+            if (value is { } memory && MemoryUsageChanged is { } handlers)
+            {
+                Publish(handlers, new MemoryUsageChangedEventArgs(memory.UsedBytes, memory.TotalBytes));
+            }
+        }
+    }
 
     public SystemMetricsSource(TimeSpan interval) : this(interval, null)
     {
@@ -53,38 +121,15 @@ public sealed class SystemMetricsSource : IAsyncDisposable
     }
 
     internal void UpdateReadings(
-        CpuLoadChangedEventArgs cpu,
-        MemoryUsageChangedEventArgs? memory,
-        DiskActivityChangedEventArgs disk,
-        DiskSpaceChangedEventArgs? space)
+        double? cpu,
+        (long UsedBytes, long TotalBytes)? memory,
+        (double? ReadBytesPerSecond, double? WriteBytesPerSecond) disk,
+        (long TotalBytes, long FreeBytes)? space)
     {
-        if (cpu.Fraction != previousCpuLoad?.Fraction)
-        {
-            Publish(CpuLoadChanged, cpu);
-        }
-
-        if (memory is not null &&
-            (memory.UsedBytes != previousMemoryUsage?.UsedBytes || memory.TotalBytes != previousMemoryUsage?.TotalBytes))
-        {
-            Publish(MemoryUsageChanged, memory);
-        }
-
-        if (disk.ReadBytesPerSecond != previousDiskActivity?.ReadBytesPerSecond ||
-            disk.WriteBytesPerSecond != previousDiskActivity?.WriteBytesPerSecond)
-        {
-            Publish(DiskActivityChanged, disk);
-        }
-
-        if (space is not null &&
-            (space.TotalBytes != previousDiskSpace?.TotalBytes || space.FreeBytes != previousDiskSpace?.FreeBytes))
-        {
-            Publish(DiskSpaceChanged, space);
-        }
-
-        previousDiskSpace = space;
-        previousCpuLoad = cpu;
-        previousMemoryUsage = memory;
-        previousDiskActivity = disk;
+        CpuLoad = cpu;
+        MemoryUsage = memory;
+        DiskActivity = disk;
+        DiskSpace = space;
         thresholdMonitor?.Update(cpu, memory, disk, space);
     }
 

@@ -24,16 +24,16 @@ internal sealed class ThresholdMonitor
     internal bool RequiresDiskSpace => thresholds.DiskUsedFraction.HasValue;
 
     internal void Update(
-        CpuLoadChangedEventArgs cpu,
-        MemoryUsageChangedEventArgs? memory,
-        DiskActivityChangedEventArgs disk,
-        DiskSpaceChangedEventArgs? space)
+        double? cpu,
+        (long UsedBytes, long TotalBytes)? memory,
+        (double? ReadBytesPerSecond, double? WriteBytesPerSecond) disk,
+        (long TotalBytes, long FreeBytes)? space)
     {
-        Check(SystemMetric.CpuLoad, thresholds.CpuLoad, cpu.Fraction, ref cpuAtOrAbove);
+        Check(SystemMetric.CpuLoad, thresholds.CpuLoad, cpu, ref cpuAtOrAbove);
         Check(SystemMetric.MemoryUsedFraction, thresholds.MemoryUsedFraction,
-            memory is { TotalBytes: > 0 } ? (double)memory.UsedBytes / memory.TotalBytes : null, ref memoryAtOrAbove);
+            memory is { TotalBytes: > 0 } ram ? (double)ram.UsedBytes / ram.TotalBytes : null, ref memoryAtOrAbove);
         Check(SystemMetric.DiskUsedFraction, thresholds.DiskUsedFraction,
-            space is { TotalBytes: > 0 } ? (double)space.UsedBytes / space.TotalBytes : null, ref spaceAtOrAbove);
+            space is { TotalBytes: > 0 } storage ? (double)(storage.TotalBytes - storage.FreeBytes) / storage.TotalBytes : null, ref spaceAtOrAbove);
         Check(SystemMetric.DiskReadBytesPerSecond, thresholds.DiskReadBytesPerSecond, disk.ReadBytesPerSecond, ref readAtOrAbove);
         Check(SystemMetric.DiskWriteBytesPerSecond, thresholds.DiskWriteBytesPerSecond, disk.WriteBytesPerSecond, ref writeAtOrAbove);
     }
