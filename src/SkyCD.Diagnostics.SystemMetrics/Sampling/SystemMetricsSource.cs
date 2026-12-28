@@ -14,13 +14,13 @@ public sealed class SystemMetricsSource : IAsyncDisposable
     private int disposed;
 
     /// <summary>Raised when CPU load changes. A null fraction indicates an unavailable reading.</summary>
-    public event EventHandler<CpuLoad>? CpuLoadChanged;
+    public event EventHandler<CpuLoadChangedEventArgs>? CpuLoadChanged;
 
     /// <summary>Raised when the system-wide disk read or write rate changes.</summary>
-    public event EventHandler<DiskActivity>? DiskActivityChanged;
+    public event EventHandler<DiskActivityChangedEventArgs>? DiskActivityChanged;
 
     /// <summary>Raised when a complete memory reading becomes available or changes.</summary>
-    public event EventHandler<MemoryUsage>? MemoryUsageChanged;
+    public event EventHandler<MemoryUsageChangedEventArgs>? MemoryUsageChanged;
 
     public CpuLoad? LatestCpuLoad => Volatile.Read(ref latestCpuLoad);
 
@@ -57,18 +57,18 @@ public sealed class SystemMetricsSource : IAsyncDisposable
 
         if (cpu.Fraction != previousCpu?.Fraction)
         {
-            Publish(CpuLoadChanged, cpu);
+            Publish(CpuLoadChanged, new CpuLoadChangedEventArgs(cpu));
         }
 
         if (memory is not null && memory != previousMemory)
         {
-            Publish(MemoryUsageChanged, memory);
+            Publish(MemoryUsageChanged, new MemoryUsageChangedEventArgs(memory));
         }
 
         if (disk.ReadBytesPerSecond != previousDisk?.ReadBytesPerSecond ||
             disk.WriteBytesPerSecond != previousDisk?.WriteBytesPerSecond)
         {
-            Publish(DiskActivityChanged, disk);
+            Publish(DiskActivityChanged, new DiskActivityChangedEventArgs(disk));
         }
     }
 
@@ -81,7 +81,7 @@ public sealed class SystemMetricsSource : IAsyncDisposable
         }
     }
 
-    private void Publish<T>(EventHandler<T>? handlers, T value)
+    private void Publish<T>(EventHandler<T>? handlers, T value) where T : EventArgs
     {
         if (handlers is null)
         {
