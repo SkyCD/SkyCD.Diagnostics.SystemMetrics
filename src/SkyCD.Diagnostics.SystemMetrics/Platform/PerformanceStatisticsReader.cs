@@ -22,26 +22,26 @@ internal sealed class PerformanceStatisticsReader : IDisposable
             : null;
     }
 
-    internal CpuLoad ReadCpuLoad()
+    internal CpuLoadChangedEventArgs ReadCpuLoad()
     {
         var fraction = ToCpuLoad(provider?.System.CpuUtilizationPercent);
-        return new CpuLoad(fraction);
+        return new CpuLoadChangedEventArgs(fraction);
     }
 
-    internal DiskActivity ReadDiskActivity()
+    internal DiskActivityChangedEventArgs ReadDiskActivity()
     {
         var counters = provider?.System;
-        return new DiskActivity(counters?.TotalDiskReadBytesPerSecond,
+        return new DiskActivityChangedEventArgs(counters?.TotalDiskReadBytesPerSecond,
             counters?.TotalDiskWriteBytesPerSecond);
     }
 
-    internal MemoryUsage? ReadMemoryUsage()
+    internal MemoryUsageChangedEventArgs? ReadMemoryUsage()
     {
         var counters = provider?.System;
         var total = ToBytes(counters?.MemoryTotalMegabytes);
         var used = ToBytes(counters?.MemoryUsedMegabytes);
         return total is > 0 && used is { } usedBytes && usedBytes <= total.Value
-            ? new MemoryUsage(usedBytes, total.Value)
+            ? new MemoryUsageChangedEventArgs(usedBytes, total.Value)
             : null;
     }
 

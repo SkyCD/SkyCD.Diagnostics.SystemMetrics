@@ -1,6 +1,8 @@
 namespace SkyCD.Diagnostics.SystemMetrics;
 
-public sealed class DiskActivityChangedEventArgs(DiskActivity reading) : EventArgs
+public sealed class DiskActivityChangedEventArgs(double? readBytesPerSecond, double? writeBytesPerSecond) : EventArgs
 {
-    public DiskActivity Reading { get; } = reading ?? throw new ArgumentNullException(nameof(reading));
+    public double? ReadBytesPerSecond { get; } = readBytesPerSecond;
+
+    public double? WriteBytesPerSecond { get; } = writeBytesPerSecond;
 }

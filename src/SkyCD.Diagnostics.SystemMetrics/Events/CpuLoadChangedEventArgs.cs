@@ -1,6 +1,6 @@
 namespace SkyCD.Diagnostics.SystemMetrics;
 
-public sealed class CpuLoadChangedEventArgs(CpuLoad reading) : EventArgs
+public sealed class CpuLoadChangedEventArgs(double? fraction) : EventArgs
 {
-    public CpuLoad Reading { get; } = reading ?? throw new ArgumentNullException(nameof(reading));
+    public double? Fraction { get; } = fraction;
 }

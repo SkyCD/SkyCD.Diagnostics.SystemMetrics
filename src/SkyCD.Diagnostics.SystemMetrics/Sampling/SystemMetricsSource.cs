@@ -8,9 +8,9 @@ public sealed class SystemMetricsSource : IAsyncDisposable
 {
     private readonly PeriodicTimer timer;
     private readonly Task sampling;
-    private CpuLoad? latestCpuLoad;
-    private MemoryUsage? latestMemoryUsage;
-    private DiskActivity? latestDiskActivity;
+    private CpuLoadChangedEventArgs? previousCpuLoad;
+    private MemoryUsageChangedEventArgs? previousMemoryUsage;
+    private DiskActivityChangedEventArgs? previousDiskActivity;
     private int disposed;
 
     /// <summary>Raised when CPU load changes. A null fraction indicates an unavailable reading.</summary>
@@ -21,13 +21,6 @@ public sealed class SystemMetricsSource : IAsyncDisposable
 
     /// <summary>Raised when a complete memory reading becomes available or changes.</summary>
     public event EventHandler<MemoryUsageChangedEventArgs>? MemoryUsageChanged;
-
-    public CpuLoad? LatestCpuLoad => Volatile.Read(ref latestCpuLoad);
-
-    public DiskActivity? LatestDiskActivity => Volatile.Read(ref latestDiskActivity);
-
-    /// <summary>The latest complete memory reading, or null when unavailable.</summary>
-    public MemoryUsage? LatestMemoryUsage => Volatile.Read(ref latestMemoryUsage);
 
     public SystemMetricsSource(TimeSpan interval)
     {
@@ -45,31 +38,28 @@ public sealed class SystemMetricsSource : IAsyncDisposable
         await sampling.ConfigureAwait(false);
     }
 
-    internal void UpdateReadings(CpuLoad cpu, MemoryUsage? memory, DiskActivity disk)
+    internal void UpdateReadings(CpuLoadChangedEventArgs cpu, MemoryUsageChangedEventArgs? memory, DiskActivityChangedEventArgs disk)
     {
-        var previousCpu = LatestCpuLoad;
-        var previousMemory = LatestMemoryUsage;
-        var previousDisk = LatestDiskActivity;
-
-        Volatile.Write(ref latestCpuLoad, cpu);
-        Volatile.Write(ref latestMemoryUsage, memory);
-        Volatile.Write(ref latestDiskActivity, disk);
-
-        if (cpu.Fraction != previousCpu?.Fraction)
+        if (cpu.Fraction != previousCpuLoad?.Fraction)
         {
-            Publish(CpuLoadChanged, new CpuLoadChangedEventArgs(cpu));
+            Publish(CpuLoadChanged, cpu);
         }
 
-        if (memory is not null && memory != previousMemory)
+        if (memory is not null &&
+            (memory.UsedBytes != previousMemoryUsage?.UsedBytes || memory.TotalBytes != previousMemoryUsage?.TotalBytes))
         {
-            Publish(MemoryUsageChanged, new MemoryUsageChangedEventArgs(memory));
+            Publish(MemoryUsageChanged, memory);
         }
 
-        if (disk.ReadBytesPerSecond != previousDisk?.ReadBytesPerSecond ||
-            disk.WriteBytesPerSecond != previousDisk?.WriteBytesPerSecond)
+        if (disk.ReadBytesPerSecond != previousDiskActivity?.ReadBytesPerSecond ||
+            disk.WriteBytesPerSecond != previousDiskActivity?.WriteBytesPerSecond)
         {
-            Publish(DiskActivityChanged, new DiskActivityChangedEventArgs(disk));
+            Publish(DiskActivityChanged, disk);
         }
+
+        previousCpuLoad = cpu;
+        previousMemoryUsage = memory;
+        previousDiskActivity = disk;
     }
 
     private async Task SamplePeriodicallyAsync()
