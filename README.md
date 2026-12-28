@@ -12,7 +12,7 @@ metrics.CpuLoadChanged += (_, load) => Console.WriteLine(load.Fraction);
 metrics.MemoryUsageChanged += (_, memory) => Console.WriteLine(memory.UsedBytes);
 metrics.DiskActivityChanged += (_, activity) => Console.WriteLine(activity.ReadBytesPerSecond);
 metrics.DiskSpaceChanged += (_, space) => Console.WriteLine(space.FreeBytes);
-var os = SystemInformationReader.ReadOperatingSystem();
+var os = SystemInformationReader.OperatingSystem;
 ```
 
 Sampling starts after the configured interval. CPU load is a fraction from
@@ -22,7 +22,7 @@ carry complete readings. Disk space events report capacity, used space, and
 free space when all values are available. CPU load and disk activity may report null when
 the operating system cannot provide a reading.
 
-The individual methods on `SystemInformationReader` read machine facts on
+The read-only properties on `SystemInformationReader` read machine facts on
 demand.
 
 Handlers run on background threads. Dispatch UI updates to your UI thread,

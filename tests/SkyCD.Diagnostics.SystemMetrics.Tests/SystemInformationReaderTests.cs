@@ -5,7 +5,7 @@ public sealed class SystemInformationReaderTests
     [Fact]
     public void ReadsMachineInformationIndependently()
     {
-        Assert.False(string.IsNullOrWhiteSpace(SystemInformationReader.ReadOperatingSystem()));
-        Assert.True(SystemInformationReader.ReadLogicalProcessorCount() > 0);
+        Assert.False(string.IsNullOrWhiteSpace(SystemInformationReader.OperatingSystem));
+        Assert.True(SystemInformationReader.LogicalProcessorCount > 0);
     }
 }

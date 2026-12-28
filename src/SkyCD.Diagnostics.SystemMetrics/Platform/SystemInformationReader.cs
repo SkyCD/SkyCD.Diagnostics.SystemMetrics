@@ -6,19 +6,25 @@ namespace SkyCD.Diagnostics.SystemMetrics;
 /// <summary>Reads machine information on demand, independently of live sampling.</summary>
 public static class SystemInformationReader
 {
-    public static int ReadLogicalProcessorCount()
+    public static int LogicalProcessorCount
     {
-        using var reader = new PerformanceStatisticsReader();
-        return reader.ReadLogicalProcessorCount();
+        get
+        {
+            using var reader = new PerformanceStatisticsReader();
+            return reader.ReadLogicalProcessorCount();
+        }
     }
 
-    public static string ReadOperatingSystem() => RuntimeInformation.OSDescription;
+    public static string OperatingSystem => RuntimeInformation.OSDescription;
 
-    public static Architecture ReadOperatingSystemArchitecture() => RuntimeInformation.OSArchitecture;
+    public static Architecture OperatingSystemArchitecture => RuntimeInformation.OSArchitecture;
 
-    public static string? ReadProcessorModel()
+    public static string? ProcessorModel
     {
-        using var reader = new PerformanceStatisticsReader();
-        return reader.ReadProcessorModel();
+        get
+        {
+            using var reader = new PerformanceStatisticsReader();
+            return reader.ReadProcessorModel();
+        }
     }
 }
