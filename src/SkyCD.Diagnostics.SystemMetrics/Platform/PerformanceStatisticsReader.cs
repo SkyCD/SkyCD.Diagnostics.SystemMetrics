@@ -18,13 +18,24 @@ internal sealed class PerformanceStatisticsReader : IDisposable
         return new DiskSpace(ToBytes(counters?.TotalDiskSizeMegabytes), ToBytes(counters?.TotalDiskFreeMegabytes));
     }
 
-    internal (double? CpuLoad, MemoryUsage Memory, DiskActivity Disk) ReadMetrics()
+    internal CpuLoad ReadCpuLoad()
+    {
+        var fraction = ToCpuLoad(provider?.System.CpuUtilizationPercent);
+        return new CpuLoad(DateTimeOffset.UtcNow, fraction);
+    }
+
+    internal DiskActivity ReadDiskActivity()
     {
         var counters = provider?.System;
-        return (
-            ToCpuLoad(counters?.CpuUtilizationPercent),
-            new MemoryUsage(ToBytes(counters?.MemoryUsedMegabytes), ToBytes(counters?.MemoryTotalMegabytes)),
-            new DiskActivity(counters?.TotalDiskReadBytesPerSecond, counters?.TotalDiskWriteBytesPerSecond));
+        return new DiskActivity(DateTimeOffset.UtcNow, counters?.TotalDiskReadBytesPerSecond,
+            counters?.TotalDiskWriteBytesPerSecond);
+    }
+
+    internal MemoryUsage ReadMemoryUsage()
+    {
+        var counters = provider?.System;
+        return new MemoryUsage(DateTimeOffset.UtcNow, ToBytes(counters?.MemoryUsedMegabytes),
+            ToBytes(counters?.MemoryTotalMegabytes));
     }
 
     internal int ReadLogicalProcessorCount()

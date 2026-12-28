@@ -8,9 +8,9 @@ capacity and machine information on request.
 using SkyCD.Diagnostics.SystemMetrics;
 
 await using var metrics = new SystemMetricsSource(TimeSpan.FromSeconds(1));
-metrics.CpuLoadChanged += (_, load) => Console.WriteLine(load.Value);
-metrics.MemoryUsageChanged += (_, memory) => Console.WriteLine(memory.Value);
-metrics.DiskActivityChanged += (_, activity) => Console.WriteLine(activity.Value);
+metrics.CpuLoadChanged += (_, load) => Console.WriteLine(load.Fraction);
+metrics.MemoryUsageChanged += (_, memory) => Console.WriteLine(memory.UsedBytes);
+metrics.DiskActivityChanged += (_, activity) => Console.WriteLine(activity.ReadBytesPerSecond);
 var os = SystemInformationReader.ReadOperatingSystem();
 var space = SystemInformationReader.ReadDiskSpace();
 ```
@@ -23,7 +23,8 @@ or unavailable. Disk throughput is measured in bytes per second across disks.
 An idle disk can report zero, and unavailable counters report null.
 `ReadDiskSpace()` separately returns capacity, used space, and free space.
 Read `LatestCpuLoad`, `LatestMemoryUsage`, or `LatestDiskActivity` to initialize
-a listener with its latest timestamped value. The individual methods on
+a listener with its latest timestamped value. The events and cached properties
+use the concrete `CpuLoad`, `MemoryUsage`, and `DiskActivity` models. The individual methods on
 `SystemInformationReader` read machine facts on demand.
 
 Handlers run on background threads. Dispatch UI updates to your UI thread,

@@ -8,25 +8,25 @@ public sealed class SystemMetricsSource : IAsyncDisposable
 {
     private readonly PeriodicTimer timer;
     private readonly Task sampling;
-    private MetricReading<double?>? latestCpuLoad;
-    private MetricReading<MemoryUsage>? latestMemoryUsage;
-    private MetricReading<DiskActivity>? latestDiskActivity;
+    private CpuLoad? latestCpuLoad;
+    private MemoryUsage? latestMemoryUsage;
+    private DiskActivity? latestDiskActivity;
     private int disposed;
 
-    /// <summary>Raised when CPU load changes. Null indicates a previously available reading is unavailable.</summary>
-    public event EventHandler<MetricReading<double?>>? CpuLoadChanged;
+    /// <summary>Raised when CPU load changes. A null fraction indicates an unavailable reading.</summary>
+    public event EventHandler<CpuLoad>? CpuLoadChanged;
 
     /// <summary>Raised when the system-wide disk read or write rate changes.</summary>
-    public event EventHandler<MetricReading<DiskActivity>>? DiskActivityChanged;
+    public event EventHandler<DiskActivity>? DiskActivityChanged;
 
     /// <summary>Raised when used or total memory changes.</summary>
-    public event EventHandler<MetricReading<MemoryUsage>>? MemoryUsageChanged;
+    public event EventHandler<MemoryUsage>? MemoryUsageChanged;
 
-    public MetricReading<double?>? LatestCpuLoad => Volatile.Read(ref latestCpuLoad);
+    public CpuLoad? LatestCpuLoad => Volatile.Read(ref latestCpuLoad);
 
-    public MetricReading<DiskActivity>? LatestDiskActivity => Volatile.Read(ref latestDiskActivity);
+    public DiskActivity? LatestDiskActivity => Volatile.Read(ref latestDiskActivity);
 
-    public MetricReading<MemoryUsage>? LatestMemoryUsage => Volatile.Read(ref latestMemoryUsage);
+    public MemoryUsage? LatestMemoryUsage => Volatile.Read(ref latestMemoryUsage);
 
     public SystemMetricsSource(TimeSpan interval)
     {
@@ -44,32 +44,39 @@ public sealed class SystemMetricsSource : IAsyncDisposable
         await sampling.ConfigureAwait(false);
     }
 
+    internal void UpdateReadings(CpuLoad cpu, MemoryUsage memory, DiskActivity disk)
+    {
+        var previousCpu = LatestCpuLoad;
+        var previousMemory = LatestMemoryUsage;
+        var previousDisk = LatestDiskActivity;
+
+        Volatile.Write(ref latestCpuLoad, cpu);
+        Volatile.Write(ref latestMemoryUsage, memory);
+        Volatile.Write(ref latestDiskActivity, disk);
+
+        if (cpu.Fraction != previousCpu?.Fraction)
+        {
+            Publish(CpuLoadChanged, cpu);
+        }
+
+        if (memory.UsedBytes != previousMemory?.UsedBytes || memory.TotalBytes != previousMemory?.TotalBytes)
+        {
+            Publish(MemoryUsageChanged, memory);
+        }
+
+        if (disk.ReadBytesPerSecond != previousDisk?.ReadBytesPerSecond ||
+            disk.WriteBytesPerSecond != previousDisk?.WriteBytesPerSecond)
+        {
+            Publish(DiskActivityChanged, disk);
+        }
+    }
+
     private async Task SamplePeriodicallyAsync()
     {
         using var reader = new PerformanceStatisticsReader();
         while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
         {
-            var (cpuLoad, memory, disk) = reader.ReadMetrics();
-            UpdateReadings(DateTimeOffset.UtcNow, cpuLoad, memory, disk);
-        }
-    }
-
-    internal void UpdateReadings(DateTimeOffset timestampUtc, double? cpuLoad, MemoryUsage memory, DiskActivity disk)
-    {
-        UpdateReading(ref latestCpuLoad, CpuLoadChanged, new MetricReading<double?>(timestampUtc, cpuLoad));
-        UpdateReading(ref latestMemoryUsage, MemoryUsageChanged, new MetricReading<MemoryUsage>(timestampUtc, memory));
-        UpdateReading(ref latestDiskActivity, DiskActivityChanged, new MetricReading<DiskActivity>(timestampUtc, disk));
-    }
-
-    private void UpdateReading<T>(ref MetricReading<T>? latest, EventHandler<MetricReading<T>>? handlers, MetricReading<T> current)
-    {
-        var previous = Volatile.Read(ref latest);
-        Volatile.Write(ref latest, current);
-
-        var previousValue = previous is null ? default : previous.Value;
-        if (!EqualityComparer<T>.Default.Equals(previousValue, current.Value))
-        {
-            Publish(handlers, current);
+            UpdateReadings(reader.ReadCpuLoad(), reader.ReadMemoryUsage(), reader.ReadDiskActivity());
         }
     }
 
