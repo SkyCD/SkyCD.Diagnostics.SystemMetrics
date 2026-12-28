@@ -7,15 +7,19 @@ physical memory use and collects OS and processor information on request.
 using SkyCD.Diagnostics.SystemMetrics;
 
 await using var metrics = new SystemMetricsSource(TimeSpan.FromSeconds(1));
-metrics.SamplePublished += (_, sample) => Console.WriteLine(sample);
-metrics.SystemInformationPublished += (_, info) => Console.WriteLine(info);
-await metrics.RequestSystemInformationAsync();
+metrics.CpuLoadChanged += (_, load) => Console.WriteLine(load);
+metrics.MemoryUsageChanged += (_, memory) => Console.WriteLine(memory);
+var system = await SystemInformationReader.ReadAsync();
 ```
 
 Sampling starts after the configured interval. Polling `LatestSample` never
 triggers measurement. It returns null before the first sample. Individual
 metrics may also be null when the operating system cannot provide them.
-CPU load is a fraction from 0 to 1 and memory is in bytes.
+CPU load is a fraction from 0 to 1 and memory is in bytes. Each event fires
+only when its own reading changes, including when a reading becomes available
+or unavailable. Read `LatestSample` to initialize a new listener with the
+current values. Machine information is read on demand through
+`SystemInformationReader.Read()` or `ReadAsync()`.
 
 Handlers run on background threads. Dispatch UI updates to your UI thread,
 keep handlers short, and unsubscribe when a listener closes. Dispose the

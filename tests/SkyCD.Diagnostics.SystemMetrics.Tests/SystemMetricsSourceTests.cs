@@ -11,61 +11,65 @@ public sealed class SystemMetricsSourceTests
     }
 
     [Fact]
-    public async Task PublishesUsableSamplesAndCanUnsubscribe()
+    public async Task PublishesOnlyTheMetricsThatChanged()
+    {
+        await using var source = new SystemMetricsSource(TimeSpan.FromMinutes(1));
+        var cpuChanges = new List<double?>();
+        var memoryChanges = new List<MemoryUsage>();
+        source.CpuLoadChanged += (_, load) => cpuChanges.Add(load);
+        source.MemoryUsageChanged += (_, usage) => memoryChanges.Add(usage);
+
+        var first = new SystemMetricsSample(DateTimeOffset.UtcNow, null, default);
+        var available = new SystemMetricsSample(first.TimestampUtc.AddSeconds(1), 0.25, new MemoryUsage(256, 1024));
+        var cpuChanged = available with { CpuLoad = 0.5 };
+        var memoryChanged = cpuChanged with { Memory = new MemoryUsage(512, 1024) };
+        source.UpdateSample(first);
+        source.UpdateSample(available);
+        source.UpdateSample(available with { TimestampUtc = available.TimestampUtc.AddSeconds(1) });
+        source.UpdateSample(cpuChanged);
+        source.UpdateSample(memoryChanged);
+        source.UpdateSample(first);
+
+        Assert.Equal(new double?[] { 0.25, 0.5, null }, cpuChanges);
+        Assert.Equal(new[] { available.Memory, memoryChanged.Memory, default }, memoryChanges);
+        Assert.Same(first, source.LatestSample);
+    }
+
+    [Fact]
+    public async Task SamplesCpuAndMemoryFromTheOperatingSystem()
     {
         await using var source = new SystemMetricsSource(TimeSpan.FromMilliseconds(200));
-        var latest = new TaskCompletionSource<SystemMetricsSample>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var unsubscribed = 0;
-        var cpuReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cpuReceived = new TaskCompletionSource<double?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var memoryReceived = new TaskCompletionSource<MemoryUsage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        source.CpuLoadChanged += (_, load) => cpuReceived.TrySetResult(load);
+        source.MemoryUsageChanged += (_, usage) => memoryReceived.TrySetResult(usage);
 
-        void FirstSample(object? sender, SystemMetricsSample sample)
-        {
-            source.SamplePublished -= FirstSample;
-            Interlocked.Increment(ref unsubscribed);
-            if (ReferenceEquals(sample, source.LatestSample))
-            {
-                latest.TrySetResult(sample);
-            }
-        }
+        var cpu = await cpuReceived.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var memory = await memoryReceived.Task.WaitAsync(TimeSpan.FromSeconds(15));
 
-        source.SamplePublished += FirstSample;
-        source.SamplePublished += (_, sample) =>
-        {
-            if (sample.CpuLoad is >= 0 and <= 1)
-            {
-                cpuReceived.TrySetResult();
-            }
-        };
+        Assert.InRange(cpu!.Value, 0, 1);
+        Assert.True(memory.TotalBytes > 0);
+        Assert.InRange(memory.UsedBytes!.Value, 0, memory.TotalBytes!.Value);
 
-        var sample = await latest.Task.WaitAsync(TimeSpan.FromSeconds(15));
-        await cpuReceived.Task.WaitAsync(TimeSpan.FromSeconds(15));
-        Assert.NotEqual(default, sample.TimestampUtc);
-        Assert.True(sample.TotalMemoryBytes > 0);
-        Assert.InRange(sample.UsedMemoryBytes!.Value, 0, sample.TotalMemoryBytes!.Value);
-
-        var later = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        source.SamplePublished += (_, _) => later.TrySetResult();
-        await later.Task.WaitAsync(TimeSpan.FromSeconds(15));
         await source.DisposeAsync();
-
-        Assert.Equal(1, Volatile.Read(ref unsubscribed));
         var finalSample = source.LatestSample;
         await Task.Delay(TimeSpan.FromMilliseconds(400));
         Assert.Same(finalSample, source.LatestSample);
     }
 
     [Fact]
-    public async Task PublishesRequestedSystemInformation()
+    public async Task UnsubscribedListenersDoNotReceiveLaterChanges()
     {
         await using var source = new SystemMetricsSource(TimeSpan.FromMinutes(1));
-        SystemInformationSnapshot? published = null;
-        source.SystemInformationPublished += (_, value) => published = value;
+        var count = 0;
+        void ObserveCpu(object? sender, double? load) => count++;
 
-        var result = await source.RequestSystemInformationAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        source.CpuLoadChanged += ObserveCpu;
+        var sample = new SystemMetricsSample(DateTimeOffset.UtcNow, 0.25, default);
+        source.UpdateSample(sample);
+        source.CpuLoadChanged -= ObserveCpu;
+        source.UpdateSample(sample with { CpuLoad = 0.5 });
 
-        Assert.Same(result, published);
-        Assert.False(string.IsNullOrWhiteSpace(result.OperatingSystem));
-        Assert.True(result.LogicalProcessorCount > 0);
-        Assert.NotEqual(default, result.TimestampUtc);
+        Assert.Equal(1, count);
     }
 }

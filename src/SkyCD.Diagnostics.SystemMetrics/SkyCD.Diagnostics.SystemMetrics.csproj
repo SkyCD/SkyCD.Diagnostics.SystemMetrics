@@ -11,6 +11,7 @@
         <RepositoryUrl>https://github.com/SkyCD/SkyCD.Diagnostics.SystemMetrics</RepositoryUrl>
     </PropertyGroup>
     <ItemGroup>
+        <InternalsVisibleTo Include="SkyCD.Diagnostics.SystemMetrics.Tests" />
         <PackageReference Include="PerformanceStatistics" Version="2.2.1" />
         <None Include="../../README.md;../../LICENSE" Pack="true" PackagePath="/" />
     </ItemGroup>

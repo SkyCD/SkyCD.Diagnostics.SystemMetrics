@@ -11,11 +11,11 @@ public sealed class SystemMetricsSource : IAsyncDisposable
     private SystemMetricsSample? latestSample;
     private int disposed;
 
-    /// <summary>Raised on the sampling worker after <see cref="LatestSample"/> is updated.</summary>
-    public event EventHandler<SystemMetricsSample>? SamplePublished;
+    /// <summary>Raised when CPU load changes. Null indicates a previously available reading is unavailable.</summary>
+    public event EventHandler<double?>? CpuLoadChanged;
 
-    /// <summary>Raised on a background thread for each completed information request.</summary>
-    public event EventHandler<SystemInformationSnapshot>? SystemInformationPublished;
+    /// <summary>Raised when used or total memory changes.</summary>
+    public event EventHandler<MemoryUsage>? MemoryUsageChanged;
 
     /// <summary>The latest reading, or null until the first sampling interval has elapsed.</summary>
     public SystemMetricsSample? LatestSample => Volatile.Read(ref latestSample);
@@ -24,19 +24,6 @@ public sealed class SystemMetricsSource : IAsyncDisposable
     {
         timer = new PeriodicTimer(interval);
         sampling = Task.Run(SamplePeriodicallyAsync);
-    }
-
-    public Task<SystemInformationSnapshot> RequestSystemInformationAsync(CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
-        return Task.Run(() =>
-        {
-            using var reader = new PerformanceStatisticsReader();
-            var snapshot = reader.ReadSystemInformation();
-            cancellationToken.ThrowIfCancellationRequested();
-            Publish(SystemInformationPublished, snapshot);
-            return snapshot;
-        }, cancellationToken);
     }
 
     public async ValueTask DisposeAsync()
@@ -54,9 +41,23 @@ public sealed class SystemMetricsSource : IAsyncDisposable
         using var reader = new PerformanceStatisticsReader();
         while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
         {
-            var sample = reader.ReadSample();
-            Volatile.Write(ref latestSample, sample);
-            Publish(SamplePublished, sample);
+            UpdateSample(reader.ReadSample());
+        }
+    }
+
+    internal void UpdateSample(SystemMetricsSample sample)
+    {
+        var previous = LatestSample;
+        Volatile.Write(ref latestSample, sample);
+
+        if (sample.CpuLoad != previous?.CpuLoad)
+        {
+            Publish(CpuLoadChanged, sample.CpuLoad);
+        }
+
+        if (sample.Memory != (previous?.Memory ?? default))
+        {
+            Publish(MemoryUsageChanged, sample.Memory);
         }
     }
 

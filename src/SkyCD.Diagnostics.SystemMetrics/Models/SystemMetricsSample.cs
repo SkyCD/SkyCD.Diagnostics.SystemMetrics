@@ -4,5 +4,4 @@ namespace SkyCD.Diagnostics.SystemMetrics;
 public sealed record SystemMetricsSample(
     DateTimeOffset TimestampUtc,
     double? CpuLoad,
-    long? UsedMemoryBytes,
-    long? TotalMemoryBytes);
+    MemoryUsage Memory);

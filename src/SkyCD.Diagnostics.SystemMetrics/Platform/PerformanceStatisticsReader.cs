@@ -19,8 +19,7 @@ internal sealed class PerformanceStatisticsReader : IDisposable
         return new SystemMetricsSample(
             DateTimeOffset.UtcNow,
             ToCpuLoad(counters?.CpuUtilizationPercent),
-            ToBytes(counters?.MemoryUsedMegabytes),
-            ToBytes(counters?.MemoryTotalMegabytes));
+            new MemoryUsage(ToBytes(counters?.MemoryUsedMegabytes), ToBytes(counters?.MemoryTotalMegabytes)));
     }
 
     internal SystemInformationSnapshot ReadSystemInformation()
