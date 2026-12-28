@@ -18,10 +18,11 @@ var space = SystemInformationReader.ReadDiskSpace();
 Sampling starts after the configured interval. The cached readings never trigger measurement. They are null before the first sample. Individual
 metrics may also be null when the operating system cannot provide them.
 CPU load is a fraction from 0 to 1 and memory is in bytes. Each event fires
-only when its own reading changes, including when a reading becomes available
-or unavailable. Disk throughput is measured in bytes per second across disks.
+only when its own reading changes. Memory events carry complete readings.
+When memory is unavailable, the cached memory reading is null. Disk throughput is measured in bytes per second across disks.
 An idle disk can report zero, and unavailable counters report null.
-`ReadDiskSpace()` separately returns capacity, used space, and free space.
+`ReadDiskSpace()` returns capacity, used space, and free space when all are
+available, or null otherwise.
 Read `LatestCpuLoad`, `LatestMemoryUsage`, or `LatestDiskActivity` to initialize
 a listener with its latest value. The events and cached properties
 use the concrete `CpuLoad`, `MemoryUsage`, and `DiskActivity` models. The individual methods on

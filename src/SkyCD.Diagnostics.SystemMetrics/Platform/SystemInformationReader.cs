@@ -6,7 +6,8 @@ namespace SkyCD.Diagnostics.SystemMetrics;
 /// <summary>Reads machine information on demand, independently of live sampling.</summary>
 public static class SystemInformationReader
 {
-    public static DiskSpace ReadDiskSpace()
+    /// <summary>Returns null when capacity and free space cannot both be read.</summary>
+    public static DiskSpace? ReadDiskSpace()
     {
         using var reader = new PerformanceStatisticsReader();
         return reader.ReadDiskSpace();

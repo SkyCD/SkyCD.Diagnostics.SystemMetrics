@@ -19,13 +19,14 @@ public sealed class SystemMetricsSource : IAsyncDisposable
     /// <summary>Raised when the system-wide disk read or write rate changes.</summary>
     public event EventHandler<DiskActivity>? DiskActivityChanged;
 
-    /// <summary>Raised when used or total memory changes.</summary>
+    /// <summary>Raised when a complete memory reading becomes available or changes.</summary>
     public event EventHandler<MemoryUsage>? MemoryUsageChanged;
 
     public CpuLoad? LatestCpuLoad => Volatile.Read(ref latestCpuLoad);
 
     public DiskActivity? LatestDiskActivity => Volatile.Read(ref latestDiskActivity);
 
+    /// <summary>The latest complete memory reading, or null when unavailable.</summary>
     public MemoryUsage? LatestMemoryUsage => Volatile.Read(ref latestMemoryUsage);
 
     public SystemMetricsSource(TimeSpan interval)
@@ -44,7 +45,7 @@ public sealed class SystemMetricsSource : IAsyncDisposable
         await sampling.ConfigureAwait(false);
     }
 
-    internal void UpdateReadings(CpuLoad cpu, MemoryUsage memory, DiskActivity disk)
+    internal void UpdateReadings(CpuLoad cpu, MemoryUsage? memory, DiskActivity disk)
     {
         var previousCpu = LatestCpuLoad;
         var previousMemory = LatestMemoryUsage;
@@ -59,7 +60,7 @@ public sealed class SystemMetricsSource : IAsyncDisposable
             Publish(CpuLoadChanged, cpu);
         }
 
-        if (memory.UsedBytes != previousMemory?.UsedBytes || memory.TotalBytes != previousMemory?.TotalBytes)
+        if (memory is not null && memory != previousMemory)
         {
             Publish(MemoryUsageChanged, memory);
         }

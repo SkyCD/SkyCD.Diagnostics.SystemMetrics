@@ -23,7 +23,6 @@ public sealed class SystemMetricsSourceTests
         source.MemoryUsageChanged += (_, usage) => memoryChanges.Add(usage);
         source.DiskActivityChanged += (_, activity) => diskChanges.Add(activity);
 
-        var noMemory = new MemoryUsage(null, null);
         var memory = new MemoryUsage(256, 1024);
         var moreMemory = new MemoryUsage(512, 1024);
         var noDisk = new DiskActivity(null, null);
@@ -31,18 +30,23 @@ public sealed class SystemMetricsSourceTests
         var quarter = new CpuLoad(0.25);
         var half = new CpuLoad(0.5);
         var unavailable = new CpuLoad(null);
-        source.UpdateReadings(unavailable, noMemory, noDisk);
+        source.UpdateReadings(unavailable, null, noDisk);
         source.UpdateReadings(quarter, memory, noDisk);
         source.UpdateReadings(new CpuLoad(0.25), new MemoryUsage(256, 1024), new DiskActivity(null, null));
         source.UpdateReadings(half, memory, noDisk);
         source.UpdateReadings(half, moreMemory, noDisk);
         source.UpdateReadings(half, moreMemory, disk);
         source.UpdateReadings(half, moreMemory, new DiskActivity(0, 2048));
-        source.UpdateReadings(unavailable, noMemory, noDisk);
+        source.UpdateReadings(unavailable, null, noDisk);
 
         Assert.Equal(new double?[] { 0.25, 0.5, null }, cpuChanges);
-        Assert.Equal(new[] { memory, moreMemory, noMemory }, memoryChanges);
+        Assert.Equal(new[] { memory, moreMemory }, memoryChanges);
         Assert.Equal(new[] { disk, noDisk }, diskChanges);
+        Assert.Null(source.LatestMemoryUsage);
+
+        source.UpdateReadings(unavailable, moreMemory, noDisk);
+
+        Assert.Equal(new[] { memory, moreMemory, moreMemory }, memoryChanges);
     }
 
     [Fact]
@@ -59,7 +63,7 @@ public sealed class SystemMetricsSourceTests
 
         Assert.InRange(cpu!.Value, 0, 1);
         Assert.True(memory.TotalBytes > 0);
-        Assert.InRange(memory.UsedBytes!.Value, 0, memory.TotalBytes!.Value);
+        Assert.InRange(memory.UsedBytes, 0, memory.TotalBytes);
 
         await source.DisposeAsync();
         var finalSample = source.LatestCpuLoad;
@@ -88,11 +92,10 @@ public sealed class SystemMetricsSourceTests
         void ObserveCpu(object? sender, CpuLoad reading) => count++;
 
         source.CpuLoadChanged += ObserveCpu;
-        var memory = new MemoryUsage(null, null);
         var disk = new DiskActivity(null, null);
-        source.UpdateReadings(new CpuLoad(0.25), memory, disk);
+        source.UpdateReadings(new CpuLoad(0.25), null, disk);
         source.CpuLoadChanged -= ObserveCpu;
-        source.UpdateReadings(new CpuLoad(0.5), memory, disk);
+        source.UpdateReadings(new CpuLoad(0.5), null, disk);
 
         Assert.Equal(1, count);
     }

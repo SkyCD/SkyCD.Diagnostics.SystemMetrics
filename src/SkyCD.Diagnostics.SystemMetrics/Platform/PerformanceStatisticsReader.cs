@@ -12,10 +12,14 @@ internal sealed class PerformanceStatisticsReader : IDisposable
 
     public void Dispose() => provider?.Dispose();
 
-    internal DiskSpace ReadDiskSpace()
+    internal DiskSpace? ReadDiskSpace()
     {
         var counters = provider?.System;
-        return new DiskSpace(ToBytes(counters?.TotalDiskSizeMegabytes), ToBytes(counters?.TotalDiskFreeMegabytes));
+        var total = ToBytes(counters?.TotalDiskSizeMegabytes);
+        var free = ToBytes(counters?.TotalDiskFreeMegabytes);
+        return total is > 0 && free is { } freeBytes && freeBytes <= total.Value
+            ? new DiskSpace(total.Value, freeBytes)
+            : null;
     }
 
     internal CpuLoad ReadCpuLoad()
@@ -31,11 +35,14 @@ internal sealed class PerformanceStatisticsReader : IDisposable
             counters?.TotalDiskWriteBytesPerSecond);
     }
 
-    internal MemoryUsage ReadMemoryUsage()
+    internal MemoryUsage? ReadMemoryUsage()
     {
         var counters = provider?.System;
-        return new MemoryUsage(ToBytes(counters?.MemoryUsedMegabytes),
-            ToBytes(counters?.MemoryTotalMegabytes));
+        var total = ToBytes(counters?.MemoryTotalMegabytes);
+        var used = ToBytes(counters?.MemoryUsedMegabytes);
+        return total is > 0 && used is { } usedBytes && usedBytes <= total.Value
+            ? new MemoryUsage(usedBytes, total.Value)
+            : null;
     }
 
     internal int ReadLogicalProcessorCount()
