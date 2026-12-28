@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
-using PerformanceStatistics;
 
 namespace SkyCD.Diagnostics.SystemMetrics;
 
@@ -12,12 +10,6 @@ public sealed class SystemMetricsSource : IAsyncDisposable
     private SystemMetricsSample? latestSample;
     private int disposed;
 
-    public SystemMetricsSource(TimeSpan interval)
-    {
-        timer = new PeriodicTimer(interval);
-        sampling = Task.Run(SamplePeriodicallyAsync);
-    }
-
     /// <summary>Raised on the sampling worker after <see cref="LatestSample"/> is updated.</summary>
     public event EventHandler<SystemMetricsSample>? SamplePublished;
 
@@ -27,19 +19,19 @@ public sealed class SystemMetricsSource : IAsyncDisposable
     /// <summary>The latest reading, or null until the first sampling interval has elapsed.</summary>
     public SystemMetricsSample? LatestSample => Volatile.Read(ref latestSample);
 
+    public SystemMetricsSource(TimeSpan interval)
+    {
+        timer = new PeriodicTimer(interval);
+        sampling = Task.Run(SamplePeriodicallyAsync);
+    }
+
     public Task<SystemInformationSnapshot> RequestSystemInformationAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
         return Task.Run(() =>
         {
-            using var provider = CreateProvider();
-            var info = provider?.SystemInfo;
-            var snapshot = new SystemInformationSnapshot(
-                DateTimeOffset.UtcNow,
-                RuntimeInformation.OSDescription,
-                RuntimeInformation.OSArchitecture,
-                info is { LogicalProcessors: > 0 } ? info.LogicalProcessors : Environment.ProcessorCount,
-                string.IsNullOrWhiteSpace(info?.CpuModel) ? null : info.CpuModel);
+            using var reader = new PerformanceStatisticsReader();
+            var snapshot = reader.ReadSystemInformation();
             cancellationToken.ThrowIfCancellationRequested();
             Publish(SystemInformationPublished, snapshot);
             return snapshot;
@@ -58,30 +50,14 @@ public sealed class SystemMetricsSource : IAsyncDisposable
 
     private async Task SamplePeriodicallyAsync()
     {
-        using var provider = CreateProvider();
+        using var reader = new PerformanceStatisticsReader();
         while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
         {
-            var counters = provider?.System;
-            var cpuPercent = counters?.CpuUtilizationPercent;
-            var sample = new SystemMetricsSample(
-                DateTimeOffset.UtcNow,
-                cpuPercent is { } percent && double.IsFinite(percent)
-                    ? Math.Clamp(percent / 100, 0, 1)
-                    : null,
-                ToBytes(counters?.MemoryUsedMegabytes),
-                ToBytes(counters?.MemoryTotalMegabytes));
+            var sample = reader.ReadSample();
             Volatile.Write(ref latestSample, sample);
             Publish(SamplePublished, sample);
         }
     }
-
-    private static IPerformanceStatistics? CreateProvider()
-    {
-        return PerformanceStatisticsFactory.IsPlatformSupported ? PerformanceStatisticsFactory.Create() : null;
-    }
-
-    private static long? ToBytes(double? megabytes) =>
-        megabytes is >= 0 and < long.MaxValue / 1048576d ? (long)(megabytes.Value * 1048576) : null;
 
     private void Publish<T>(EventHandler<T>? handlers, T value)
     {

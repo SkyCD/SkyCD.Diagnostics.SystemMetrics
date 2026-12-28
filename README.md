@@ -22,3 +22,13 @@ keep handlers short, and unsubscribe when a listener closes. Dispose the
 source asynchronously from outside its sampling callbacks to stop sampling.
 
 The project packs independently with `dotnet pack src/SkyCD.Diagnostics.SystemMetrics -c Release`.
+
+## Code layout
+
+- `SystemMetricsSource` runs the sampling loop, caches the latest reading, and
+  delivers events. Start here to follow the library's public API.
+- `PerformanceStatisticsReader` reads the platform data and converts it to the
+  units and nullable values used by `SystemMetricsSample` and
+  `SystemInformationSnapshot`.
+- `tests/SkyCD.Diagnostics.SystemMetrics.Tests` exercises the public API against
+  the operating system.
