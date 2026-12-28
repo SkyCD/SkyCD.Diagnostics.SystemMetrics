@@ -8,17 +8,25 @@ public sealed class SystemMetricsSource : IAsyncDisposable
 {
     private readonly PeriodicTimer timer;
     private readonly Task sampling;
-    private SystemMetricsSample? latestSample;
+    private MetricReading<double?>? latestCpuLoad;
+    private MetricReading<MemoryUsage>? latestMemoryUsage;
+    private MetricReading<DiskActivity>? latestDiskActivity;
     private int disposed;
 
     /// <summary>Raised when CPU load changes. Null indicates a previously available reading is unavailable.</summary>
-    public event EventHandler<double?>? CpuLoadChanged;
+    public event EventHandler<MetricReading<double?>>? CpuLoadChanged;
+
+    /// <summary>Raised when the system-wide disk read or write rate changes.</summary>
+    public event EventHandler<MetricReading<DiskActivity>>? DiskActivityChanged;
 
     /// <summary>Raised when used or total memory changes.</summary>
-    public event EventHandler<MemoryUsage>? MemoryUsageChanged;
+    public event EventHandler<MetricReading<MemoryUsage>>? MemoryUsageChanged;
 
-    /// <summary>The latest reading, or null until the first sampling interval has elapsed.</summary>
-    public SystemMetricsSample? LatestSample => Volatile.Read(ref latestSample);
+    public MetricReading<double?>? LatestCpuLoad => Volatile.Read(ref latestCpuLoad);
+
+    public MetricReading<DiskActivity>? LatestDiskActivity => Volatile.Read(ref latestDiskActivity);
+
+    public MetricReading<MemoryUsage>? LatestMemoryUsage => Volatile.Read(ref latestMemoryUsage);
 
     public SystemMetricsSource(TimeSpan interval)
     {
@@ -41,23 +49,27 @@ public sealed class SystemMetricsSource : IAsyncDisposable
         using var reader = new PerformanceStatisticsReader();
         while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
         {
-            UpdateSample(reader.ReadSample());
+            var (cpuLoad, memory, disk) = reader.ReadMetrics();
+            UpdateReadings(DateTimeOffset.UtcNow, cpuLoad, memory, disk);
         }
     }
 
-    internal void UpdateSample(SystemMetricsSample sample)
+    internal void UpdateReadings(DateTimeOffset timestampUtc, double? cpuLoad, MemoryUsage memory, DiskActivity disk)
     {
-        var previous = LatestSample;
-        Volatile.Write(ref latestSample, sample);
+        UpdateReading(ref latestCpuLoad, CpuLoadChanged, new MetricReading<double?>(timestampUtc, cpuLoad));
+        UpdateReading(ref latestMemoryUsage, MemoryUsageChanged, new MetricReading<MemoryUsage>(timestampUtc, memory));
+        UpdateReading(ref latestDiskActivity, DiskActivityChanged, new MetricReading<DiskActivity>(timestampUtc, disk));
+    }
 
-        if (sample.CpuLoad != previous?.CpuLoad)
-        {
-            Publish(CpuLoadChanged, sample.CpuLoad);
-        }
+    private void UpdateReading<T>(ref MetricReading<T>? latest, EventHandler<MetricReading<T>>? handlers, MetricReading<T> current)
+    {
+        var previous = Volatile.Read(ref latest);
+        Volatile.Write(ref latest, current);
 
-        if (sample.Memory != (previous?.Memory ?? default))
+        var previousValue = previous is null ? default : previous.Value;
+        if (!EqualityComparer<T>.Default.Equals(previousValue, current.Value))
         {
-            Publish(MemoryUsageChanged, sample.Memory);
+            Publish(handlers, current);
         }
     }
 

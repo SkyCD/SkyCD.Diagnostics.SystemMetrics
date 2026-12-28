@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using PerformanceStatistics;
 
 namespace SkyCD.Diagnostics.SystemMetrics.Platform;
@@ -13,24 +12,31 @@ internal sealed class PerformanceStatisticsReader : IDisposable
 
     public void Dispose() => provider?.Dispose();
 
-    internal SystemMetricsSample ReadSample()
+    internal DiskSpace ReadDiskSpace()
     {
         var counters = provider?.System;
-        return new SystemMetricsSample(
-            DateTimeOffset.UtcNow,
-            ToCpuLoad(counters?.CpuUtilizationPercent),
-            new MemoryUsage(ToBytes(counters?.MemoryUsedMegabytes), ToBytes(counters?.MemoryTotalMegabytes)));
+        return new DiskSpace(ToBytes(counters?.TotalDiskSizeMegabytes), ToBytes(counters?.TotalDiskFreeMegabytes));
     }
 
-    internal SystemInformationSnapshot ReadSystemInformation()
+    internal (double? CpuLoad, MemoryUsage Memory, DiskActivity Disk) ReadMetrics()
     {
-        var info = provider?.SystemInfo;
-        return new SystemInformationSnapshot(
-            DateTimeOffset.UtcNow,
-            RuntimeInformation.OSDescription,
-            RuntimeInformation.OSArchitecture,
-            info is { LogicalProcessors: > 0 } ? info.LogicalProcessors : Environment.ProcessorCount,
-            string.IsNullOrWhiteSpace(info?.CpuModel) ? null : info.CpuModel);
+        var counters = provider?.System;
+        return (
+            ToCpuLoad(counters?.CpuUtilizationPercent),
+            new MemoryUsage(ToBytes(counters?.MemoryUsedMegabytes), ToBytes(counters?.MemoryTotalMegabytes)),
+            new DiskActivity(counters?.TotalDiskReadBytesPerSecond, counters?.TotalDiskWriteBytesPerSecond));
+    }
+
+    internal int ReadLogicalProcessorCount()
+    {
+        var count = provider?.SystemInfo.LogicalProcessors;
+        return count is > 0 ? count.Value : Environment.ProcessorCount;
+    }
+
+    internal string? ReadProcessorModel()
+    {
+        var model = provider?.SystemInfo.CpuModel;
+        return string.IsNullOrWhiteSpace(model) ? null : model;
     }
 
     private static long? ToBytes(double? megabytes) =>

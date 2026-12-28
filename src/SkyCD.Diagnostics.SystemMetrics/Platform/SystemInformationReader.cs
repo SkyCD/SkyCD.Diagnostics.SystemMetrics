@@ -1,18 +1,30 @@
+using System.Runtime.InteropServices;
+using SkyCD.Diagnostics.SystemMetrics.Platform;
+
 namespace SkyCD.Diagnostics.SystemMetrics;
 
 /// <summary>Reads machine information on demand, independently of live sampling.</summary>
 public static class SystemInformationReader
 {
-    public static SystemInformationSnapshot Read()
+    public static DiskSpace ReadDiskSpace()
     {
-        using var reader = new Platform.PerformanceStatisticsReader();
-        return reader.ReadSystemInformation();
+        using var reader = new PerformanceStatisticsReader();
+        return reader.ReadDiskSpace();
     }
 
-    public static async Task<SystemInformationSnapshot> ReadAsync(CancellationToken cancellationToken = default)
+    public static int ReadLogicalProcessorCount()
     {
-        var snapshot = await Task.Run(Read, cancellationToken).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-        return snapshot;
+        using var reader = new PerformanceStatisticsReader();
+        return reader.ReadLogicalProcessorCount();
+    }
+
+    public static string ReadOperatingSystem() => RuntimeInformation.OSDescription;
+
+    public static Architecture ReadOperatingSystemArchitecture() => RuntimeInformation.OSArchitecture;
+
+    public static string? ReadProcessorModel()
+    {
+        using var reader = new PerformanceStatisticsReader();
+        return reader.ReadProcessorModel();
     }
 }

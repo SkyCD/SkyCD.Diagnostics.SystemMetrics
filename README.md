@@ -1,25 +1,30 @@
 # SkyCD.Diagnostics.SystemMetrics
 
 A .NET 10 library for Windows, Linux, and macOS. It reports system-wide CPU and
-physical memory use and collects OS and processor information on request.
+physical memory use, and live disk read and write rates. It also reads disk
+capacity and machine information on request.
 
 ```csharp
 using SkyCD.Diagnostics.SystemMetrics;
 
 await using var metrics = new SystemMetricsSource(TimeSpan.FromSeconds(1));
-metrics.CpuLoadChanged += (_, load) => Console.WriteLine(load);
-metrics.MemoryUsageChanged += (_, memory) => Console.WriteLine(memory);
-var system = await SystemInformationReader.ReadAsync();
+metrics.CpuLoadChanged += (_, load) => Console.WriteLine(load.Value);
+metrics.MemoryUsageChanged += (_, memory) => Console.WriteLine(memory.Value);
+metrics.DiskActivityChanged += (_, activity) => Console.WriteLine(activity.Value);
+var os = SystemInformationReader.ReadOperatingSystem();
+var space = SystemInformationReader.ReadDiskSpace();
 ```
 
-Sampling starts after the configured interval. Polling `LatestSample` never
-triggers measurement. It returns null before the first sample. Individual
+Sampling starts after the configured interval. The cached readings never trigger measurement. They are null before the first sample. Individual
 metrics may also be null when the operating system cannot provide them.
 CPU load is a fraction from 0 to 1 and memory is in bytes. Each event fires
 only when its own reading changes, including when a reading becomes available
-or unavailable. Read `LatestSample` to initialize a new listener with the
-current values. Machine information is read on demand through
-`SystemInformationReader.Read()` or `ReadAsync()`.
+or unavailable. Disk throughput is measured in bytes per second across disks.
+An idle disk can report zero, and unavailable counters report null.
+`ReadDiskSpace()` separately returns capacity, used space, and free space.
+Read `LatestCpuLoad`, `LatestMemoryUsage`, or `LatestDiskActivity` to initialize
+a listener with its latest timestamped value. The individual methods on
+`SystemInformationReader` read machine facts on demand.
 
 Handlers run on background threads. Dispatch UI updates to your UI thread,
 keep handlers short, and unsubscribe when a listener closes. Dispose the
@@ -33,7 +38,6 @@ The project packs independently with `dotnet pack src/SkyCD.Diagnostics.SystemMe
   loop, caches the latest reading, and delivers events.
 - [Platform](src/SkyCD.Diagnostics.SystemMetrics/Platform) reads system data
   from PerformanceStatistics and converts it to the library's units.
-- [Models](src/SkyCD.Diagnostics.SystemMetrics/Models) defines the samples and
-  system information snapshots consumers receive.
+- [Models](src/SkyCD.Diagnostics.SystemMetrics/Models) defines individual timestamped readings and the metric values consumers receive.
 - [Tests](tests/SkyCD.Diagnostics.SystemMetrics.Tests) exercise the public API
   against the operating system.
