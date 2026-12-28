@@ -12,16 +12,6 @@ internal sealed class PerformanceStatisticsReader : IDisposable
 
     public void Dispose() => provider?.Dispose();
 
-    internal DiskSpace? ReadDiskSpace()
-    {
-        var counters = provider?.System;
-        var total = ToBytes(counters?.TotalDiskSizeMegabytes);
-        var free = ToBytes(counters?.TotalDiskFreeMegabytes);
-        return total is > 0 && free is { } freeBytes && freeBytes <= total.Value
-            ? new DiskSpace(total.Value, freeBytes)
-            : null;
-    }
-
     internal CpuLoadChangedEventArgs ReadCpuLoad()
     {
         var fraction = ToCpuLoad(provider?.System.CpuUtilizationPercent);
@@ -33,6 +23,16 @@ internal sealed class PerformanceStatisticsReader : IDisposable
         var counters = provider?.System;
         return new DiskActivityChangedEventArgs(counters?.TotalDiskReadBytesPerSecond,
             counters?.TotalDiskWriteBytesPerSecond);
+    }
+
+    internal DiskSpaceChangedEventArgs? ReadDiskSpace()
+    {
+        var counters = provider?.System;
+        var total = ToBytes(counters?.TotalDiskSizeMegabytes);
+        var free = ToBytes(counters?.TotalDiskFreeMegabytes);
+        return total is > 0 && free is { } freeBytes && freeBytes <= total.Value
+            ? new DiskSpaceChangedEventArgs(total.Value, freeBytes)
+            : null;
     }
 
     internal MemoryUsageChangedEventArgs? ReadMemoryUsage()

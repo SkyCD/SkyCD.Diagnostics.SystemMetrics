@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using SkyCD.Diagnostics.SystemMetrics.Platform;
+using SkyCD.Diagnostics.SystemMetrics.Thresholds;
 
 namespace SkyCD.Diagnostics.SystemMetrics;
 
@@ -8,9 +9,11 @@ public sealed class SystemMetricsSource : IAsyncDisposable
 {
     private readonly PeriodicTimer timer;
     private readonly Task sampling;
+    private readonly ThresholdMonitor? thresholdMonitor;
     private CpuLoadChangedEventArgs? previousCpuLoad;
     private MemoryUsageChangedEventArgs? previousMemoryUsage;
     private DiskActivityChangedEventArgs? previousDiskActivity;
+    private DiskSpaceChangedEventArgs? previousDiskSpace;
     private int disposed;
 
     /// <summary>Raised when CPU load changes. A null fraction indicates an unavailable reading.</summary>
@@ -19,11 +22,22 @@ public sealed class SystemMetricsSource : IAsyncDisposable
     /// <summary>Raised when the system-wide disk read or write rate changes.</summary>
     public event EventHandler<DiskActivityChangedEventArgs>? DiskActivityChanged;
 
+    /// <summary>Raised when a complete disk space reading becomes available or changes.</summary>
+    public event EventHandler<DiskSpaceChangedEventArgs>? DiskSpaceChanged;
+
     /// <summary>Raised when a complete memory reading becomes available or changes.</summary>
     public event EventHandler<MemoryUsageChangedEventArgs>? MemoryUsageChanged;
 
-    public SystemMetricsSource(TimeSpan interval)
+    /// <summary>Raised when a configured threshold is reached or a reading falls below it.</summary>
+    public event EventHandler<ThresholdCrossedEventArgs>? ThresholdCrossed;
+
+    public SystemMetricsSource(TimeSpan interval) : this(interval, null)
     {
+    }
+
+    public SystemMetricsSource(TimeSpan interval, SystemMetricThresholds? thresholds)
+    {
+        thresholdMonitor = thresholds is null ? null : new ThresholdMonitor(thresholds, change => Publish(ThresholdCrossed, change));
         timer = new PeriodicTimer(interval);
         sampling = Task.Run(SamplePeriodicallyAsync);
     }
@@ -38,7 +52,11 @@ public sealed class SystemMetricsSource : IAsyncDisposable
         await sampling.ConfigureAwait(false);
     }
 
-    internal void UpdateReadings(CpuLoadChangedEventArgs cpu, MemoryUsageChangedEventArgs? memory, DiskActivityChangedEventArgs disk)
+    internal void UpdateReadings(
+        CpuLoadChangedEventArgs cpu,
+        MemoryUsageChangedEventArgs? memory,
+        DiskActivityChangedEventArgs disk,
+        DiskSpaceChangedEventArgs? space)
     {
         if (cpu.Fraction != previousCpuLoad?.Fraction)
         {
@@ -57,9 +75,17 @@ public sealed class SystemMetricsSource : IAsyncDisposable
             Publish(DiskActivityChanged, disk);
         }
 
+        if (space is not null &&
+            (space.TotalBytes != previousDiskSpace?.TotalBytes || space.FreeBytes != previousDiskSpace?.FreeBytes))
+        {
+            Publish(DiskSpaceChanged, space);
+        }
+
+        previousDiskSpace = space;
         previousCpuLoad = cpu;
         previousMemoryUsage = memory;
         previousDiskActivity = disk;
+        thresholdMonitor?.Update(cpu, memory, disk, space);
     }
 
     private async Task SamplePeriodicallyAsync()
@@ -67,7 +93,10 @@ public sealed class SystemMetricsSource : IAsyncDisposable
         using var reader = new PerformanceStatisticsReader();
         while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
         {
-            UpdateReadings(reader.ReadCpuLoad(), reader.ReadMemoryUsage(), reader.ReadDiskActivity());
+            UpdateReadings(reader.ReadCpuLoad(), reader.ReadMemoryUsage(), reader.ReadDiskActivity(),
+                DiskSpaceChanged is not null || thresholdMonitor?.RequiresDiskSpace == true
+                    ? reader.ReadDiskSpace()
+                    : null);
         }
     }
 
