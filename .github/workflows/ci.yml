@@ -1,0 +1,73 @@
+name: System metrics package
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore --locked-mode
+      - run: dotnet format --verify-no-changes --no-restore --verbosity minimal
+      - run: dotnet test -c Release --no-restore
+      - uses: aquasecurity/trivy-action@v0.36.0
+        if: runner.os == 'Linux'
+        with:
+          scan-type: fs
+          scanners: license
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          trivy-config: trivy.yaml
+      - name: Validate release tag and pack
+        if: github.ref_type == 'tag' && runner.os == 'Linux'
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          test "$GITHUB_REF_NAME" = "v$(dotnet msbuild src/SkyCD.Diagnostics.SystemMetrics -getProperty:PackageVersion)"
+          dotnet pack src/SkyCD.Diagnostics.SystemMetrics -c Release --no-build -o artifacts
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag' && runner.os == 'Linux'
+        with:
+          name: package
+          path: artifacts/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: artifacts
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        id: nuget
+        with:
+          user: MekDrop
+      - name: Publish to NuGet.org
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push 'artifacts/*.nupkg' --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate

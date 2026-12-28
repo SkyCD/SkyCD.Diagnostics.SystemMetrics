@@ -1,2 +1,24 @@
 # SkyCD.Diagnostics.SystemMetrics
-Cross-platform system CPU, memory, and machine information for .NET
+
+A .NET 10 library for Windows, Linux, and macOS. It reports system-wide CPU and
+physical memory use and collects OS and processor information on request.
+
+```csharp
+using SkyCD.Diagnostics.SystemMetrics;
+
+await using var metrics = new SystemMetricsSource(TimeSpan.FromSeconds(1));
+metrics.SamplePublished += (_, sample) => Console.WriteLine(sample);
+metrics.SystemInformationPublished += (_, info) => Console.WriteLine(info);
+await metrics.RequestSystemInformationAsync();
+```
+
+Sampling starts after the configured interval. Polling `LatestSample` never
+triggers measurement. It returns null before the first sample. Individual
+metrics may also be null when the operating system cannot provide them.
+CPU load is a fraction from 0 to 1 and memory is in bytes.
+
+Handlers run on background threads. Dispatch UI updates to your UI thread,
+keep handlers short, and unsubscribe when a listener closes. Dispose the
+source asynchronously from outside its sampling callbacks to stop sampling.
+
+The project packs independently with `dotnet pack src/SkyCD.Diagnostics.SystemMetrics -c Release`.
