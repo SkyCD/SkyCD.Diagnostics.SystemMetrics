@@ -28,6 +28,8 @@ demand.
 Handlers run on background threads. Dispatch UI updates to your UI thread,
 keep handlers short, and unsubscribe when a listener closes. Dispose the
 source asynchronously from outside its sampling callbacks to stop sampling.
+An exception from a handler stops sampling and propagates when the source is
+disposed.
 
 The project packs independently with `dotnet pack src/SkyCD.Diagnostics.SystemMetrics -c Release`.
 

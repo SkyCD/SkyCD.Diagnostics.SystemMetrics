@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using SkyCD.Diagnostics.SystemMetrics.Platform;
 using SkyCD.Diagnostics.SystemMetrics.Thresholds;
 
@@ -41,10 +40,7 @@ public sealed class SystemMetricsSource : IAsyncDisposable
             }
 
             cpuLoad = value;
-            if (CpuLoadChanged is { } handlers)
-            {
-                Publish(handlers, new CpuLoadChangedEventArgs(value));
-            }
+            CpuLoadChanged?.Invoke(this, new CpuLoadChangedEventArgs(value));
         }
     }
 
@@ -58,10 +54,7 @@ public sealed class SystemMetricsSource : IAsyncDisposable
             }
 
             diskActivity = value;
-            if (DiskActivityChanged is { } handlers)
-            {
-                Publish(handlers, new DiskActivityChangedEventArgs(value.ReadBytesPerSecond, value.WriteBytesPerSecond));
-            }
+            DiskActivityChanged?.Invoke(this, new DiskActivityChangedEventArgs(value.ReadBytesPerSecond, value.WriteBytesPerSecond));
         }
     }
 
@@ -75,9 +68,9 @@ public sealed class SystemMetricsSource : IAsyncDisposable
             }
 
             diskSpace = value;
-            if (value is { } space && DiskSpaceChanged is { } handlers)
+            if (value is { } space)
             {
-                Publish(handlers, new DiskSpaceChangedEventArgs(space.TotalBytes, space.FreeBytes));
+                DiskSpaceChanged?.Invoke(this, new DiskSpaceChangedEventArgs(space.TotalBytes, space.FreeBytes));
             }
         }
     }
@@ -92,9 +85,9 @@ public sealed class SystemMetricsSource : IAsyncDisposable
             }
 
             memoryUsage = value;
-            if (value is { } memory && MemoryUsageChanged is { } handlers)
+            if (value is { } memory)
             {
-                Publish(handlers, new MemoryUsageChangedEventArgs(memory.UsedBytes, memory.TotalBytes));
+                MemoryUsageChanged?.Invoke(this, new MemoryUsageChangedEventArgs(memory.UsedBytes, memory.TotalBytes));
             }
         }
     }
@@ -105,7 +98,7 @@ public sealed class SystemMetricsSource : IAsyncDisposable
 
     public SystemMetricsSource(TimeSpan interval, SystemMetricThresholds? thresholds)
     {
-        thresholdMonitor = thresholds is null ? null : new ThresholdMonitor(thresholds, change => Publish(ThresholdCrossed, change));
+        thresholdMonitor = thresholds is null ? null : new ThresholdMonitor(thresholds, change => ThresholdCrossed?.Invoke(this, change));
         timer = new PeriodicTimer(interval);
         sampling = Task.Run(SamplePeriodicallyAsync);
     }
@@ -142,31 +135,6 @@ public sealed class SystemMetricsSource : IAsyncDisposable
                 DiskSpaceChanged is not null || thresholdMonitor?.RequiresDiskSpace == true
                     ? reader.ReadDiskSpace()
                     : null);
-        }
-    }
-
-    private void Publish<T>(EventHandler<T>? handlers, T value) where T : EventArgs
-    {
-        if (handlers is null)
-        {
-            return;
-        }
-
-        foreach (EventHandler<T> handler in handlers.GetInvocationList())
-        {
-            if (Volatile.Read(ref disposed) != 0)
-            {
-                return;
-            }
-
-            try
-            {
-                handler(this, value);
-            }
-            catch (Exception exception)
-            {
-                Trace.TraceError("System metrics subscriber failed: {0}", exception);
-            }
         }
     }
 }
