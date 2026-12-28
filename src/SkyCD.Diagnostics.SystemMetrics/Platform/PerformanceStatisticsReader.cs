@@ -21,20 +21,20 @@ internal sealed class PerformanceStatisticsReader : IDisposable
     internal CpuLoad ReadCpuLoad()
     {
         var fraction = ToCpuLoad(provider?.System.CpuUtilizationPercent);
-        return new CpuLoad(DateTimeOffset.UtcNow, fraction);
+        return new CpuLoad(fraction);
     }
 
     internal DiskActivity ReadDiskActivity()
     {
         var counters = provider?.System;
-        return new DiskActivity(DateTimeOffset.UtcNow, counters?.TotalDiskReadBytesPerSecond,
+        return new DiskActivity(counters?.TotalDiskReadBytesPerSecond,
             counters?.TotalDiskWriteBytesPerSecond);
     }
 
     internal MemoryUsage ReadMemoryUsage()
     {
         var counters = provider?.System;
-        return new MemoryUsage(DateTimeOffset.UtcNow, ToBytes(counters?.MemoryUsedMegabytes),
+        return new MemoryUsage(ToBytes(counters?.MemoryUsedMegabytes),
             ToBytes(counters?.MemoryTotalMegabytes));
     }
 

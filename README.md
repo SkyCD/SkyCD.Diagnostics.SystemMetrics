@@ -23,7 +23,7 @@ or unavailable. Disk throughput is measured in bytes per second across disks.
 An idle disk can report zero, and unavailable counters report null.
 `ReadDiskSpace()` separately returns capacity, used space, and free space.
 Read `LatestCpuLoad`, `LatestMemoryUsage`, or `LatestDiskActivity` to initialize
-a listener with its latest timestamped value. The events and cached properties
+a listener with its latest value. The events and cached properties
 use the concrete `CpuLoad`, `MemoryUsage`, and `DiskActivity` models. The individual methods on
 `SystemInformationReader` read machine facts on demand.
 
@@ -39,6 +39,6 @@ The project packs independently with `dotnet pack src/SkyCD.Diagnostics.SystemMe
   loop, caches the latest reading, and delivers events.
 - [Platform](src/SkyCD.Diagnostics.SystemMetrics/Platform) reads system data
   from PerformanceStatistics and converts it to the library's units.
-- [Models](src/SkyCD.Diagnostics.SystemMetrics/Models) defines individual timestamped readings and the metric values consumers receive.
+- [Models](src/SkyCD.Diagnostics.SystemMetrics/Models) defines the metric values consumers receive.
 - [Tests](tests/SkyCD.Diagnostics.SystemMetrics.Tests) exercise the public API
   against the operating system.

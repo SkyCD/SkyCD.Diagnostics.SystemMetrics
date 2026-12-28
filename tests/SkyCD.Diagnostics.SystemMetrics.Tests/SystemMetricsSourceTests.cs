@@ -23,23 +23,21 @@ public sealed class SystemMetricsSourceTests
         source.MemoryUsageChanged += (_, usage) => memoryChanges.Add(usage);
         source.DiskActivityChanged += (_, activity) => diskChanges.Add(activity);
 
-        var time = DateTimeOffset.UtcNow;
-        var noMemory = new MemoryUsage(time, null, null);
-        var memory = new MemoryUsage(time, 256, 1024);
-        var moreMemory = new MemoryUsage(time, 512, 1024);
-        var noDisk = new DiskActivity(time, null, null);
-        var disk = new DiskActivity(time, 0, 2048);
-        var quarter = new CpuLoad(time, 0.25);
-        var half = new CpuLoad(time, 0.5);
-        var unavailable = new CpuLoad(time, null);
+        var noMemory = new MemoryUsage(null, null);
+        var memory = new MemoryUsage(256, 1024);
+        var moreMemory = new MemoryUsage(512, 1024);
+        var noDisk = new DiskActivity(null, null);
+        var disk = new DiskActivity(0, 2048);
+        var quarter = new CpuLoad(0.25);
+        var half = new CpuLoad(0.5);
+        var unavailable = new CpuLoad(null);
         source.UpdateReadings(unavailable, noMemory, noDisk);
         source.UpdateReadings(quarter, memory, noDisk);
-        source.UpdateReadings(quarter with { TimestampUtc = time.AddSeconds(1) }, memory, noDisk);
-        Assert.Equal(time.AddSeconds(1), source.LatestCpuLoad!.TimestampUtc);
+        source.UpdateReadings(new CpuLoad(0.25), new MemoryUsage(256, 1024), new DiskActivity(null, null));
         source.UpdateReadings(half, memory, noDisk);
         source.UpdateReadings(half, moreMemory, noDisk);
         source.UpdateReadings(half, moreMemory, disk);
-        source.UpdateReadings(half, moreMemory, disk with { TimestampUtc = time.AddSeconds(1) });
+        source.UpdateReadings(half, moreMemory, new DiskActivity(0, 2048));
         source.UpdateReadings(unavailable, noMemory, noDisk);
 
         Assert.Equal(new double?[] { 0.25, 0.5, null }, cpuChanges);
@@ -90,12 +88,11 @@ public sealed class SystemMetricsSourceTests
         void ObserveCpu(object? sender, CpuLoad reading) => count++;
 
         source.CpuLoadChanged += ObserveCpu;
-        var time = DateTimeOffset.UtcNow;
-        var memory = new MemoryUsage(time, null, null);
-        var disk = new DiskActivity(time, null, null);
-        source.UpdateReadings(new CpuLoad(time, 0.25), memory, disk);
+        var memory = new MemoryUsage(null, null);
+        var disk = new DiskActivity(null, null);
+        source.UpdateReadings(new CpuLoad(0.25), memory, disk);
         source.CpuLoadChanged -= ObserveCpu;
-        source.UpdateReadings(new CpuLoad(time, 0.5), memory, disk);
+        source.UpdateReadings(new CpuLoad(0.5), memory, disk);
 
         Assert.Equal(1, count);
     }
