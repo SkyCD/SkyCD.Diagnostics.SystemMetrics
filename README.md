@@ -25,10 +25,11 @@ The project packs independently with `dotnet pack src/SkyCD.Diagnostics.SystemMe
 
 ## Code layout
 
-- `SystemMetricsSource` runs the sampling loop, caches the latest reading, and
-  delivers events. Start here to follow the library's public API.
-- `PerformanceStatisticsReader` reads the platform data and converts it to the
-  units and nullable values used by `SystemMetricsSample` and
-  `SystemInformationSnapshot`.
-- `tests/SkyCD.Diagnostics.SystemMetrics.Tests` exercises the public API against
-  the operating system.
+- [Sampling](src/SkyCD.Diagnostics.SystemMetrics/Sampling) runs the sampling
+  loop, caches the latest reading, and delivers events.
+- [Platform](src/SkyCD.Diagnostics.SystemMetrics/Platform) reads system data
+  from PerformanceStatistics and converts it to the library's units.
+- [Models](src/SkyCD.Diagnostics.SystemMetrics/Models) defines the samples and
+  system information snapshots consumers receive.
+- [Tests](tests/SkyCD.Diagnostics.SystemMetrics.Tests) exercise the public API
+  against the operating system.

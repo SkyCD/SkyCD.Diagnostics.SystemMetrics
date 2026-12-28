@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SkyCD.Diagnostics.SystemMetrics.Platform;
 
 namespace SkyCD.Diagnostics.SystemMetrics;
 

@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using PerformanceStatistics;
 
-namespace SkyCD.Diagnostics.SystemMetrics;
+namespace SkyCD.Diagnostics.SystemMetrics.Platform;
 
 internal sealed class PerformanceStatisticsReader : IDisposable
 {
