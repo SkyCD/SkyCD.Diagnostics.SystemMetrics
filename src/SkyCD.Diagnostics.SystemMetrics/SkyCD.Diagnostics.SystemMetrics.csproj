@@ -3,14 +3,17 @@
         <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
-        <PackageVersion>1.0.0</PackageVersion>
+        <PackageVersion>1.0.1</PackageVersion>
         <Authors>SkyCD</Authors>
         <Description>Cross-platform system CPU, memory, and machine information for .NET.</Description>
         <PackageLicenseExpression>BSD-2-Clause</PackageLicenseExpression>
+        <PackageTags>diagnostics;system-metrics;monitoring;cpu;memory;disk;cross-platform</PackageTags>
+        <PackageIcon>package-icon.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <RepositoryUrl>https://github.com/SkyCD/SkyCD.Diagnostics.SystemMetrics</RepositoryUrl>
     </PropertyGroup>
     <ItemGroup>
+        <None Update="package-icon.png" Pack="true" PackagePath="/" />
         <InternalsVisibleTo Include="SkyCD.Diagnostics.SystemMetrics.Tests" />
         <PackageReference Include="PerformanceStatistics" Version="2.2.1" />
         <None Include="../../README.md;../../LICENSE" Pack="true" PackagePath="/" />
