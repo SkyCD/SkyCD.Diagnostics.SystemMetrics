@@ -3,64 +3,74 @@ namespace SkyCD.Diagnostics.SystemMetrics.Tests;
 public sealed class ThresholdTests
 {
     [Fact]
-    public async Task NotifiesAtTheLimitAndWhenReadingsDropBelowAcrossMissingSamples()
+    public async Task HandlersForTheSameMetricTrackTheirOwnThresholds()
     {
-        var thresholds = new SystemMetricThresholds
+        await using var source = new SystemMetricsSource(TimeSpan.FromMinutes(1));
+        var changes = new List<double?>();
+        var lower = new List<double?>();
+        var higher = new List<double?>();
+        source.CpuLoadChanged += (_, e) => changes.Add(e.Fraction);
+        using var lowerSubscription = source.SubscribeToCpuLoadThreshold(0.5, (_, e) => lower.Add(e.Fraction));
+        using var higherSubscription = source.SubscribeToCpuLoadThreshold(0.75, (_, e) => higher.Add(e.Fraction));
+
+        foreach (double? value in new double?[] { 0.25, 0.5, 0.6, 0.75, null, 0.6, 0.25 })
         {
-            CpuLoad = 0.75,
-            MemoryUsedFraction = 0.75,
-            DiskUsedFraction = 0.75,
-            DiskReadBytesPerSecond = 1024,
-            DiskWriteBytesPerSecond = 2048
-        };
-        await using var source = new SystemMetricsSource(TimeSpan.FromMinutes(1), thresholds);
-        var changes = new List<ThresholdCrossedEventArgs>();
-        source.ThresholdCrossed += (_, change) => changes.Add(change);
+            source.UpdateReadings(value, null, default, null);
+        }
 
-        void SupplyReadings(double cpu, long memoryUsed, long diskUsed, double read, double write) =>
-            source.UpdateReadings(cpu, (memoryUsed, 1024), (read, write), (1024, 1024 - diskUsed));
+        Assert.Equal(new double?[] { 0.25, 0.5, 0.6, 0.75, null, 0.6, 0.25 }, changes);
+        Assert.Equal(new double?[] { 0.5, 0.25 }, lower);
+        Assert.Equal(new double?[] { 0.75, 0.6 }, higher);
+    }
 
-        SupplyReadings(0.5, 512, 512, 1000, 1000);
-        Assert.Empty(changes);
+    [Fact]
+    public async Task ThresholdHandlersReceiveTheNormalMetricEventArgs()
+    {
+        await using var source = new SystemMetricsSource(TimeSpan.FromMinutes(1));
+        var memory = new List<long>();
+        var space = new List<long>();
+        var read = new List<(double?, double?)>();
+        var write = new List<(double?, double?)>();
+        using var memorySubscription = source.SubscribeToMemoryUsageThreshold(0.75, (_, e) => memory.Add(e.UsedBytes));
+        using var spaceSubscription = source.SubscribeToDiskSpaceThreshold(0.75, (_, e) => space.Add(e.UsedBytes));
+        using var readSubscription = source.SubscribeToDiskReadThreshold(1024, (_, e) =>
+            read.Add((e.ReadBytesPerSecond, e.WriteBytesPerSecond)));
+        using var writeSubscription = source.SubscribeToDiskWriteThreshold(2048, (_, e) =>
+            write.Add((e.ReadBytesPerSecond, e.WriteBytesPerSecond)));
 
-        SupplyReadings(0.75, 768, 768, 1024, 2048);
-        SupplyReadings(0.9, 900, 900, 2000, 3000);
+        source.UpdateReadings(null, (768, 1024), (1024, 1024), (1024, 256));
         source.UpdateReadings(null, null, default, null);
+        source.UpdateReadings(null, (900, 1024), (2048, 2048), (1024, 124));
+        source.UpdateReadings(null, (512, 1024), (512, 1024), (1024, 512));
 
-        Assert.Equal(Enum.GetValues<SystemMetric>(), changes.Select(change => change.Metric));
-        Assert.All(changes, change =>
-        {
-            Assert.True(change.IsAtOrAbove);
-            Assert.Equal(change.Threshold, change.Value);
-        });
-
-        SupplyReadings(0.5, 512, 512, 1000, 1000);
-
-        Assert.Equal(Enum.GetValues<SystemMetric>(), changes.Skip(5).Select(change => change.Metric));
-        Assert.All(changes.Skip(5), change =>
-        {
-            Assert.False(change.IsAtOrAbove);
-            Assert.True(change.Value < change.Threshold);
-        });
+        Assert.Equal(new long[] { 768, 512 }, memory);
+        Assert.Equal(new long[] { 768, 512 }, space);
+        Assert.Equal(new (double?, double?)[] { (1024, 1024), (512, 1024) }, read);
+        Assert.Equal(new (double?, double?)[] { (2048, 2048), (512, 1024) }, write);
     }
 
     [Fact]
-    public async Task FirstAvailableReadingAboveTheLimitTriggersAnEvent()
+    public async Task DisposingARegistrationStopsOnlyThatHandler()
     {
-        await using var source = new SystemMetricsSource(TimeSpan.FromMinutes(1),
-            new SystemMetricThresholds { CpuLoad = 0.5 });
-        var changes = new List<ThresholdCrossedEventArgs>();
-        source.ThresholdCrossed += (_, change) => changes.Add(change);
+        await using var source = new SystemMetricsSource(TimeSpan.FromMinutes(1));
+        var changes = new List<double?>();
+        EventHandler<CpuLoadChangedEventArgs> handler = (_, e) => changes.Add(e.Fraction);
+        using var first = source.SubscribeToCpuLoadThreshold(0.5, handler);
+        using var second = source.SubscribeToCpuLoadThreshold(0.75, handler);
+        first.Dispose();
 
-        source.UpdateReadings(0.75, null, default, null);
+        source.UpdateReadings(0.6, null, default, null);
+        source.UpdateReadings(0.8, null, default, null);
 
-        Assert.True(Assert.Single(changes).IsAtOrAbove);
+        Assert.Equal(0.8, Assert.Single(changes));
     }
 
     [Fact]
-    public void RejectsThresholdsOutsideTheirUnits()
+    public async Task RejectsThresholdsOutsideTheirUnits()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new SystemMetricsSource(TimeSpan.FromSeconds(1), new SystemMetricThresholds { CpuLoad = 75 }));
+        await using var source = new SystemMetricsSource(TimeSpan.FromMinutes(1));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.SubscribeToCpuLoadThreshold(75, (_, _) => { }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.SubscribeToDiskReadThreshold(-1, (_, _) => { }));
     }
 }
