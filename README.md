@@ -24,7 +24,7 @@ disk throughput, and disk space on Windows, Linux, and macOS. It targets
 ### From NuGet.org
 
 The release workflow publishes to NuGet.org through Trusted Publishing.
-After the first release, install the package from your project directory.
+Install the package from your project directory.
 
 ```sh
 dotnet add package SkyCD.Diagnostics.SystemMetrics
