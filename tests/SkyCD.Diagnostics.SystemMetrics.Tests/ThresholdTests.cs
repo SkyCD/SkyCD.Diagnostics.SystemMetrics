@@ -10,8 +10,14 @@ public sealed class ThresholdTests
         var lower = new List<double?>();
         var higher = new List<double?>();
         source.CpuLoadChanged += (_, e) => changes.Add(e.Fraction);
-        using var lowerSubscription = source.SubscribeToCpuLoadThreshold(0.5, (_, e) => lower.Add(e.Fraction));
-        using var higherSubscription = source.SubscribeToCpuLoadThreshold(0.75, (_, e) => higher.Add(e.Fraction));
+        var lowerThreshold = source.CpuLoadThresholds[0.5];
+        object? eventSender = null;
+        lowerThreshold.Crossed += (sender, e) =>
+        {
+            eventSender = sender;
+            lower.Add(e.Fraction);
+        };
+        source.CpuLoadThresholds[0.75].Crossed += (_, e) => higher.Add(e.Fraction);
 
         foreach (double? value in new double?[] { 0.25, 0.5, 0.6, 0.75, null, 0.6, 0.25 })
         {
@@ -20,6 +26,7 @@ public sealed class ThresholdTests
 
         Assert.Equal(new double?[] { 0.25, 0.5, 0.6, 0.75, null, 0.6, 0.25 }, changes);
         Assert.Equal(new double?[] { 0.5, 0.25 }, lower);
+        Assert.Same(lowerThreshold, eventSender);
         Assert.Equal(new double?[] { 0.75, 0.6 }, higher);
     }
 
@@ -31,12 +38,12 @@ public sealed class ThresholdTests
         var space = new List<long>();
         var read = new List<(double?, double?)>();
         var write = new List<(double?, double?)>();
-        using var memorySubscription = source.SubscribeToMemoryUsageThreshold(0.75, (_, e) => memory.Add(e.UsedBytes));
-        using var spaceSubscription = source.SubscribeToDiskSpaceThreshold(0.75, (_, e) => space.Add(e.UsedBytes));
-        using var readSubscription = source.SubscribeToDiskReadThreshold(1024, (_, e) =>
-            read.Add((e.ReadBytesPerSecond, e.WriteBytesPerSecond)));
-        using var writeSubscription = source.SubscribeToDiskWriteThreshold(2048, (_, e) =>
-            write.Add((e.ReadBytesPerSecond, e.WriteBytesPerSecond)));
+        source.MemoryUsageThresholds[0.75].Crossed += (_, e) => memory.Add(e.UsedBytes);
+        source.DiskSpaceThresholds[0.75].Crossed += (_, e) => space.Add(e.UsedBytes);
+        source.DiskReadThresholds[1024].Crossed += (_, e) =>
+            read.Add((e.ReadBytesPerSecond, e.WriteBytesPerSecond));
+        source.DiskWriteThresholds[2048].Crossed += (_, e) =>
+            write.Add((e.ReadBytesPerSecond, e.WriteBytesPerSecond));
 
         source.UpdateReadings(null, (768, 1024), (1024, 1024), (1024, 256));
         source.UpdateReadings(null, null, default, null);
@@ -50,19 +57,27 @@ public sealed class ThresholdTests
     }
 
     [Fact]
-    public async Task DisposingARegistrationStopsOnlyThatHandler()
+    public async Task HandlersCanBeDetachedIndividuallyAndThresholdsCanBeRemoved()
     {
         await using var source = new SystemMetricsSource(TimeSpan.FromMinutes(1));
         var changes = new List<double?>();
+        var removed = new List<double?>();
         EventHandler<CpuLoadChangedEventArgs> handler = (_, e) => changes.Add(e.Fraction);
-        using var first = source.SubscribeToCpuLoadThreshold(0.5, handler);
-        using var second = source.SubscribeToCpuLoadThreshold(0.75, handler);
-        first.Dispose();
+        EventHandler<CpuLoadChangedEventArgs> detached = (_, e) => removed.Add(e.Fraction);
+        var lower = source.CpuLoadThresholds[0.5];
+        lower.Crossed += handler;
+        lower.Crossed += detached;
+        source.CpuLoadThresholds[0.75].Crossed += detached;
+
+        Assert.Same(lower, source.CpuLoadThresholds[0.5]);
+        lower.Crossed -= detached;
+        Assert.True(source.CpuLoadThresholds.Remove(0.75));
 
         source.UpdateReadings(0.6, null, default, null);
         source.UpdateReadings(0.8, null, default, null);
 
-        Assert.Equal(0.8, Assert.Single(changes));
+        Assert.Equal(0.6, Assert.Single(changes));
+        Assert.Empty(removed);
     }
 
     [Fact]
@@ -70,7 +85,7 @@ public sealed class ThresholdTests
     {
         await using var source = new SystemMetricsSource(TimeSpan.FromMinutes(1));
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => source.SubscribeToCpuLoadThreshold(75, (_, _) => { }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => source.SubscribeToDiskReadThreshold(-1, (_, _) => { }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.CpuLoadThresholds[75]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.DiskReadThresholds[-1]);
     }
 }

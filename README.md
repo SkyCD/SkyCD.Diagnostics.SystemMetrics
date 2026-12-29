@@ -38,13 +38,14 @@ The project packs independently with `dotnet pack src/SkyCD.Diagnostics.SystemMe
 ```csharp
 await using var metrics = new SystemMetricsSource(TimeSpan.FromSeconds(1));
 const double limit = 0.8;
-using var subscription = metrics.SubscribeToCpuLoadThreshold(limit, (_, load) =>
-    Console.WriteLine(load.Fraction >= limit ? "CPU reached the limit" : "CPU fell below the limit"));
+metrics.CpuLoadThresholds[limit].Crossed += (_, load) =>
+    Console.WriteLine(load.Fraction >= limit ? "CPU reached the limit" : "CPU fell below the limit");
 ```
 
-Register a handler for each limit you want to monitor. Threshold handlers
-receive the same event args as the corresponding change event. Dispose a
-registration to unsubscribe just that handler and limit.
+The collection key is the trigger value. The same key returns the same
+threshold, which supports multiple handlers and is the event sender. Handlers receive
+the same event args as the corresponding change event. Use `-=` to detach a
+handler or `Remove(value)` to stop monitoring that value entirely.
 
 CPU, memory, and disk usage thresholds are fractions from 0 to 1. Disk read
 and write thresholds are in bytes per second. A first available reading at
@@ -61,6 +62,6 @@ change the threshold state.
 - [Events](src/SkyCD.Diagnostics.SystemMetrics/Events) defines a dedicated
   `EventArgs` type for each live metric.
 - [Thresholds](src/SkyCD.Diagnostics.SystemMetrics/Thresholds) validates
-  limits and tracks crossings independently for each registration.
+  limits and tracks crossings independently for each value.
 - [Tests](tests/SkyCD.Diagnostics.SystemMetrics.Tests) exercise the public API
   against the operating system.
