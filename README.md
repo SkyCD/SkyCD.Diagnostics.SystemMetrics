@@ -43,7 +43,8 @@ metrics.CpuLoadThresholds[limit].Crossed += (_, load) =>
 ```
 
 The collection key is the trigger value. The same key returns the same
-threshold, which supports multiple handlers and is the event sender. Handlers receive
+threshold, which supports multiple handlers and is the event sender. Each
+collection exposes `Count` and supports `foreach` over the configured thresholds. Handlers receive
 the same event args as the corresponding change event. Use `-=` to detach a
 handler or `Remove(value)` to stop monitoring that value entirely.
 

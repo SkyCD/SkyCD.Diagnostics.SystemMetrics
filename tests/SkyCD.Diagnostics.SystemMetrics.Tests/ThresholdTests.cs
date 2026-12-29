@@ -70,8 +70,17 @@ public sealed class ThresholdTests
         source.CpuLoadThresholds[0.75].Crossed += detached;
 
         Assert.Same(lower, source.CpuLoadThresholds[0.5]);
+        Assert.Equal(2, source.CpuLoadThresholds.Count);
+        Assert.Equal(new[] { 0.5, 0.75 }, source.CpuLoadThresholds.Select(threshold => threshold.Value));
+        using var snapshot = source.CpuLoadThresholds.GetEnumerator();
         lower.Crossed -= detached;
         Assert.True(source.CpuLoadThresholds.Remove(0.75));
+        Assert.Same(lower, Assert.Single(source.CpuLoadThresholds));
+        Assert.True(snapshot.MoveNext());
+        Assert.Same(lower, snapshot.Current);
+        Assert.True(snapshot.MoveNext());
+        Assert.Equal(0.75, snapshot.Current.Value);
+        Assert.False(snapshot.MoveNext());
 
         source.UpdateReadings(0.6, null, default, null);
         source.UpdateReadings(0.8, null, default, null);
