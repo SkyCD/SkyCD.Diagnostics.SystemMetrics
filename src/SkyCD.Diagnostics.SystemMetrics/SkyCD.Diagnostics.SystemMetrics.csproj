@@ -3,7 +3,7 @@
         <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
-        <PackageVersion>1.0.1</PackageVersion>
+        <PackageVersion>1.0.2</PackageVersion>
         <Authors>SkyCD</Authors>
         <Description>Cross-platform system CPU, memory, and machine information for .NET.</Description>
         <PackageLicenseExpression>BSD-2-Clause</PackageLicenseExpression>
